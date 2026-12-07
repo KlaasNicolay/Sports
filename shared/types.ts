@@ -1,5 +1,5 @@
 // Types die de Worker (API) en de webapp delen. De Swift-modellen in
-// apple/Shared volgen dezelfde vorm.
+// apple/OpbouwKit volgen dezelfde vorm.
 
 export type Category = "gymnastics" | "bodyweight" | "barbell" | "other";
 export type Measure = "weight_reps" | "reps" | "time";

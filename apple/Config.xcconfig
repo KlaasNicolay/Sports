@@ -1,0 +1,13 @@
+// Instellingen die per ontwikkelaar verschillen. Pas ze hier aan en draai
+// daarna opnieuw `xcodegen`.
+
+// De host waarop de Worker draait (zonder https://). In een xcconfig begint
+// `//` een commentaar, daarom staat het protocol in project.yml.
+OPBOUW_HOST = opbouw.example.workers.dev
+
+// Je Apple Developer Team-ID (Xcode > Settings > Accounts). Leeg laten kan
+// ook; kies dan het team in Xcode onder Signing & Capabilities.
+DEVELOPMENT_TEAM =
+
+// Moet uniek zijn binnen jouw team. De Watch-app krijgt hier ".watchkitapp" achter.
+OPBOUW_BUNDLE_ID = app.opbouw.ios

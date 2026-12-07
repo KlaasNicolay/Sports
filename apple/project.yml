@@ -1,0 +1,96 @@
+# XcodeGen-project: `brew install xcodegen && xcodegen` maakt Opbouw.xcodeproj.
+name: Opbouw
+
+options:
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+  developmentLanguage: nl
+
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+
+settings:
+  base:
+    # Swift 5-taalmodus: de code is niet geschreven voor de strikte
+    # concurrency-controles van Swift 6.
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  OpbouwKit:
+    path: OpbouwKit
+
+targets:
+  Opbouw:
+    type: application
+    platform: iOS
+    sources:
+      - iOS
+      - Common
+    dependencies:
+      - package: OpbouwKit
+      - target: OpbouwWatch
+      - sdk: HealthKit.framework
+      - sdk: WebKit.framework
+      - sdk: WatchConnectivity.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPBOUW_BUNDLE_ID)
+        PRODUCT_NAME: Opbouw
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Opbouw
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        OpbouwBaseURL: https://$(OPBOUW_HOST)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSHealthShareUsageDescription: Opbouw leest je hartslag en verbrande calorieën uit Gezondheid om ze bij je gelogde trainingen te tonen.
+        NSHealthUpdateUsageDescription: Opbouw bewaart trainingen die je op je Apple Watch logt in Gezondheid.
+    entitlements:
+      path: iOS/Opbouw.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+
+  OpbouwWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      - Common
+    dependencies:
+      - package: OpbouwKit
+      - sdk: HealthKit.framework
+      - sdk: WatchConnectivity.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPBOUW_BUNDLE_ID).watchkitapp
+        PRODUCT_NAME: OpbouwWatch
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Opbouw
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        OpbouwBaseURL: https://$(OPBOUW_HOST)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(OPBOUW_BUNDLE_ID)
+        # Houdt de app actief tijdens een training, ook met de pols omlaag.
+        WKBackgroundModes:
+          - workout-processing
+        NSHealthShareUsageDescription: Opbouw leest je hartslag en verbrande calorieën tijdens een training.
+        NSHealthUpdateUsageDescription: Opbouw bewaart je training in Gezondheid.
+    entitlements:
+      path: Watch/OpbouwWatch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
