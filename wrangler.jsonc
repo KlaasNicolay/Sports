@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "opbouw",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // De webapp (Vite-build in ./dist) en de API draaien in dezelfde Worker.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Geen database_id: Wrangler maakt de D1-database bij de eerste deploy zelf aan.
+  // Het schema wordt door de Worker zelf bijgewerkt (worker/src/db/schema.ts).
+  "d1_databases": [{ "binding": "DB" }],
+  "observability": { "enabled": true }
+}

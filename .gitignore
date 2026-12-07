@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+apple/*.xcodeproj
+apple/.build/
+apple/Shared/.build/
+xcuserdata/
