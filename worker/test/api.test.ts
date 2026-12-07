@@ -105,6 +105,7 @@ describe("inloggen", () => {
     const { call } = await register("csrf");
     const res = await call("POST", "/programs", { name: "X" }, { Origin: "https://kwaad.example" });
     expect(res.status).toBe(403);
+    expect((await call("POST", "/programs", { name: "X" }, { Origin: "null" })).status).toBe(403);
     const ok = await call("POST", "/programs", { name: "X" }, { Origin: "https://opbouw.test" });
     expect(ok.status).toBe(201);
   });

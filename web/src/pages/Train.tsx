@@ -166,12 +166,7 @@ function Logger({ session, onChange }: { session: ActiveSession; onChange: (s: A
                       set={s}
                       measure={measure}
                       name={exercise?.name ?? "Oefening"}
-                      onChange={(patch) =>
-                        updateItem(item.id, (it) => ({
-                          ...it,
-                          sets: it.sets.map((x, xi) => (xi === i ? { ...x, ...patch } : x)),
-                        }))
-                      }
+                      onChange={(patch) => updateItem(item.id, (it) => ({ ...it, sets: applyToSet(it.sets, i, patch) }))}
                     />
                   ))}
                   <li className="set-list-foot">
@@ -244,6 +239,23 @@ function Logger({ session, onChange }: { session: ActiveSession; onChange: (s: A
       )}
     </div>
   );
+}
+
+/**
+ * Past een set aan. Een nieuw gewicht, aantal of tijd nemen we over in de
+ * volgende sets die nog niet gedaan zijn en dezelfde waarde hadden: zo hoef
+ * je een zwaardere werkset maar één keer in te vullen.
+ */
+function applyToSet(sets: ActiveSet[], index: number, patch: Partial<ActiveSet>): ActiveSet[] {
+  const before = sets[index];
+  const fields = (["reps", "weightKg", "timeSec"] as const).filter((k) => k in patch && !("done" in patch));
+  return sets.map((set, i) => {
+    if (i === index) return { ...set, ...patch };
+    if (i < index || set.done) return set;
+    const next = { ...set };
+    for (const k of fields) if ((set[k] ?? null) === (before[k] ?? null)) next[k] = patch[k];
+    return next;
+  });
 }
 
 function recordText(

@@ -71,6 +71,15 @@ export function requestToken(c: { req: { header: (name: string) => string | unde
   return null;
 }
 
+/** Een Origin die geen geldige URL is (bv. "null" uit een sandbox) telt als andere site. */
+function sameHost(origin: string, requestUrl: string): boolean {
+  try {
+    return new URL(origin).host === new URL(requestUrl).host;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Inloggen kan op twee manieren: de webapp gebruikt een HttpOnly-cookie,
  * de iPhone- en Watch-app sturen een Bearer-token mee.
@@ -83,7 +92,7 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   // meegestuurd. Wijzigingen staan we daarom alleen toe vanaf de eigen site.
   if (found.viaCookie && c.req.method !== "GET" && c.req.method !== "HEAD") {
     const origin = c.req.header("Origin");
-    if (origin && new URL(origin).host !== new URL(c.req.url).host) {
+    if (origin && !sameHost(origin, c.req.url)) {
       throw new HttpError(403, "Verzoek van een andere site geweigerd");
     }
   }
