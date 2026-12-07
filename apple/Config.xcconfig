@@ -3,7 +3,7 @@
 
 // De host waarop de Worker draait (zonder https://). In een xcconfig begint
 // `//` een commentaar, daarom staat het protocol in project.yml.
-OPBOUW_HOST = opbouw.example.workers.dev
+OPBOUW_HOST = opbouw.klaasnicolay.workers.dev
 
 // Je Apple Developer Team-ID (Xcode > Settings > Accounts). Leeg laten kan
 // ook; kies dan het team in Xcode onder Signing & Capabilities.
