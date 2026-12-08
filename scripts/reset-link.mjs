@@ -13,7 +13,7 @@ const DATABASE = "opbouw-db";
 const VALID_MINUTES = 60;
 
 const email = (process.argv[2] ?? "").trim().toLowerCase();
-const base = (process.argv[3] ?? process.env.OPBOUW_URL ?? "https://opbouw.klaasnicolay.workers.dev").replace(/\/+$/, "");
+const base = (process.argv[3] ?? process.env.OPBOUW_URL ?? "https://exposure.klaasnicolay.nl").replace(/\/+$/, "");
 // Streng genoeg om het adres veilig in de SQL hieronder te kunnen zetten.
 if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) {
   console.error("Gebruik: npm run reset-link -- naam@voorbeeld.nl [https://adres-van-de-app]");

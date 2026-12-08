@@ -54,7 +54,7 @@ struct WebShell: UIViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction
         ) async -> WKNavigationActionPolicy {
             guard let url = navigationAction.request.url else { return .cancel }
-            // Links naar andere sites openen in Safari; de schil toont alleen Opbouw.
+            // Links naar andere sites openen in Safari; de schil toont alleen Exposure.
             let isWebLink = url.scheme == "https" || url.scheme == "http"
             let isOwnSite = url.host == AppConfig.baseURL.host
             let isTopLevel = navigationAction.targetFrame?.isMainFrame ?? true

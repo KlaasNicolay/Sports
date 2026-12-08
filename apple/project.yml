@@ -46,15 +46,15 @@ targets:
     info:
       path: iOS/Info.plist
       properties:
-        CFBundleDisplayName: Opbouw
+        CFBundleDisplayName: Exposure
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         OpbouwBaseURL: https://$(OPBOUW_HOST)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSHealthShareUsageDescription: Opbouw leest je hartslag en verbrande calorieën uit Gezondheid om ze bij je gelogde trainingen te tonen.
-        NSHealthUpdateUsageDescription: Opbouw bewaart trainingen die je op je Apple Watch logt in Gezondheid.
+        NSHealthShareUsageDescription: Exposure leest je hartslag en verbrande calorieën uit Gezondheid om ze bij je gelogde trainingen te tonen.
+        NSHealthUpdateUsageDescription: Exposure bewaart trainingen die je op je Apple Watch logt in Gezondheid.
     entitlements:
       path: iOS/Opbouw.entitlements
       properties:
@@ -78,7 +78,7 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
-        CFBundleDisplayName: Opbouw
+        CFBundleDisplayName: Exposure
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         OpbouwBaseURL: https://$(OPBOUW_HOST)
@@ -87,8 +87,8 @@ targets:
         # Houdt de app actief tijdens een training, ook met de pols omlaag.
         WKBackgroundModes:
           - workout-processing
-        NSHealthShareUsageDescription: Opbouw leest je hartslag en verbrande calorieën tijdens een training.
-        NSHealthUpdateUsageDescription: Opbouw bewaart je training in Gezondheid.
+        NSHealthShareUsageDescription: Exposure leest je hartslag en verbrande calorieën tijdens een training.
+        NSHealthUpdateUsageDescription: Exposure bewaart je training in Gezondheid.
     entitlements:
       path: Watch/OpbouwWatch.entitlements
       properties:

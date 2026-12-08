@@ -43,7 +43,7 @@ struct SummaryView: View {
         switch summary.delivery {
         case .saved: return "Opgeslagen"
         case .queued: return "Wordt verstuurd zodra er verbinding is"
-        case .rejected: return "Niet opgeslagen in Opbouw. De training staat wel in Gezondheid."
+        case .rejected: return "Niet opgeslagen in Exposure. De training staat wel in Gezondheid."
         }
     }
 

@@ -49,7 +49,7 @@ function Shell() {
             <i />
             <i />
           </span>
-          Opbouw
+          Exposure
         </span>
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.to === "/"} className="nav-link" data-primary={t.primary ? "" : undefined}>

@@ -1,6 +1,6 @@
-# Opbouw
+# Exposure
 
-Fitnessapp voor web, iPhone en Apple Watch: bouw je eigen programma uit blokken, log elke set en volg je voortgang. "Opbouw" is een werktitel.
+Fitnessapp voor web, iPhone en Apple Watch: bouw je eigen programma uit blokken, log elke set en volg je voortgang. De app draait op https://exposure.klaasnicolay.nl. In de code heet hij nog "opbouw" (de Worker, de database, het Swift-pakket); dat is de oude werktitel.
 
 ## Wat erin zit
 

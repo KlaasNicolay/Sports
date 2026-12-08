@@ -1,6 +1,6 @@
-# Opbouw voor iPhone en Apple Watch
+# Exposure voor iPhone en Apple Watch
 
-De Apple-kant van Opbouw. Alles praat met dezelfde API als de webapp (`worker/`).
+De Apple-kant van Exposure (in de code nog "Opbouw"). Alles praat met dezelfde API als de webapp (`worker/`).
 
 | Map | Wat |
 | --- | --- |

@@ -44,7 +44,7 @@ export function Login() {
           submit.mutate();
         }}
       >
-        <h1>Opbouw</h1>
+        <h1>Exposure</h1>
         <p className="lede">Bouw je training blok voor blok. Log elke set. Zie wat het oplevert.</p>
 
         {mode === "register" && (
@@ -102,7 +102,7 @@ export function Login() {
           {mode === "login" ? "Nog geen account? Maak er een aan" : "Ik heb al een account"}
         </button>
         {mode === "login" && (
-          <p className="login-help">Wachtwoord vergeten? Vraag de beheerder van Opbouw om een herstellink.</p>
+          <p className="login-help">Wachtwoord vergeten? Vraag de beheerder van Exposure om een herstellink.</p>
         )}
       </form>
     </div>

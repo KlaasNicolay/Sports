@@ -94,7 +94,7 @@ private struct MetricsView: View {
                 Label("\(heartRateText) sl/min", systemImage: "heart.fill")
                 Label("\(Int(health.activeEnergy.rounded())) kcal", systemImage: "flame.fill")
             } else {
-                Text("Geen hartslag: Opbouw heeft geen toegang tot Gezondheid.")
+                Text("Geen hartslag: Exposure heeft geen toegang tot Gezondheid.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

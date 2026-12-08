@@ -51,7 +51,7 @@ struct WorkoutListView: View {
                 }
             }
         }
-        .navigationTitle("Opbouw")
+        .navigationTitle("Exposure")
         .task {
             await model.refresh()
         }

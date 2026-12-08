@@ -35,7 +35,7 @@ struct PairingView: View {
                 Image(systemName: "iphone")
                     .font(.title2)
                     .foregroundStyle(.secondary)
-                Text("Open Opbouw op je iPhone en log in")
+                Text("Open Exposure op je iPhone en log in")
                     .font(.headline)
                     .multilineTextAlignment(.center)
                 Text("Je trainingen verschijnen daarna hier.")
