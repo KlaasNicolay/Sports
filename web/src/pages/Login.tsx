@@ -3,15 +3,39 @@ import { useState } from "react";
 import { api } from "../api";
 import { ErrorNote } from "../components/ui";
 
-/** De gestapelde blokken naast het formulier; ook gebruikt op de herstelpagina. */
+/** De schuine E van het icoon, als losse vorm. */
+function EMark() {
+  return (
+    <svg viewBox="0 0 270 280" aria-hidden="true">
+      <g transform="translate(49.4 0) skewX(-10)" fill="currentColor">
+        <rect width="74" height="280" />
+        <rect width="220" height="68" />
+        <rect y="106" width="164" height="68" />
+        <rect y="212" width="220" height="68" />
+      </g>
+    </svg>
+  );
+}
+
+/** Naam, icoon en tagline naast het formulier; ook gebruikt op de herstelpagina. */
 export function LoginHero() {
   return (
-    <div className="login-hero" aria-hidden="true">
-      <div className="stack">
-        <span data-block="finisher">Finisher</span>
-        <span data-block="strength">Kracht</span>
-        <span data-block="skill">Skill</span>
-        <span data-block="warmup">Warming-up</span>
+    <div className="login-hero">
+      <span className="hero-ghost">
+        <EMark />
+      </span>
+      <div className="hero-brand">
+        <span className="hero-icon">
+          <EMark />
+        </span>
+        <p className="hero-name">Exposure</p>
+        <p className="hero-tag">De juiste prikkel. Elke week.</p>
+      </div>
+      {/* Een sessie in het klein: warming-up, skill, kracht. */}
+      <div className="hero-bar" aria-hidden="true">
+        <i data-block="warmup" style={{ flexGrow: 5 }} />
+        <i data-block="skill" style={{ flexGrow: 15 }} />
+        <i data-block="strength" style={{ flexGrow: 25 }} />
       </div>
     </div>
   );
@@ -44,8 +68,8 @@ export function Login() {
           submit.mutate();
         }}
       >
-        <h1>Exposure</h1>
-        <p className="lede">Bouw je training blok voor blok. Log elke set. Zie wat het oplevert.</p>
+        <h1>{mode === "login" ? "Inloggen" : "Account maken"}</h1>
+        <p className="lede">Jouw week, jouw blokken. De Coach vult ze in en past zich aan op hoe het gaat.</p>
 
         {mode === "register" && (
           <>

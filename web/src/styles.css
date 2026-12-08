@@ -343,33 +343,8 @@ small {
     margin: 0 0 24px 8px;
   }
 
-  .brand-mark {
-    display: grid;
-    gap: 2px;
-    width: 26px;
-  }
-
-  .brand-mark i {
-    display: block;
-    height: 5px;
-    border-radius: 2px;
-  }
-
-  .brand-mark i:nth-child(1) {
-    width: 40%;
-    background: var(--finisher);
-  }
-  .brand-mark i:nth-child(2) {
-    width: 60%;
-    background: var(--strength);
-  }
-  .brand-mark i:nth-child(3) {
-    width: 80%;
-    background: var(--skill);
-  }
-  .brand-mark i:nth-child(4) {
-    width: 100%;
-    background: var(--warmup);
+  .brand-icon {
+    border-radius: 7px;
   }
 
   .nav-link {
@@ -1877,46 +1852,94 @@ small {
   overflow: hidden;
 }
 
-.stack {
-  display: grid;
-  gap: 6px;
-  max-width: 520px;
+.login-hero {
+  position: relative;
+  align-content: end;
+  gap: 18px;
+  color: var(--bg);
 }
 
-.stack span {
-  display: flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: var(--block);
-  color: #16181d;
-  font: 800 1.25rem/1 var(--display);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  animation: stack-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+/* De E van het icoon, groot en half uit beeld, als achtergrond. */
+.hero-ghost {
+  position: absolute;
+  right: -6%;
+  bottom: -18%;
+  height: 130%;
+  aspect-ratio: 270 / 280;
+  color: var(--bg);
+  /* Dekking op de hele vorm, zodat overlappende delen niet lichter worden. */
+  opacity: 0.07;
+  pointer-events: none;
 }
 
-.stack span:nth-child(1) {
-  width: 40%;
-  animation-delay: 0.36s;
-}
-.stack span:nth-child(2) {
-  width: 60%;
-  animation-delay: 0.24s;
-}
-.stack span:nth-child(3) {
-  width: 80%;
-  animation-delay: 0.12s;
-}
-.stack span:nth-child(4) {
+.hero-ghost svg,
+.hero-icon svg {
+  display: block;
   width: 100%;
+  height: 100%;
 }
 
-@keyframes stack-in {
+.hero-brand {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 14px;
+  animation: hero-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.hero-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 14px 15px 14px 13px;
+  border-radius: 15px;
+  background: var(--volt);
+  color: var(--volt-ink);
+}
+
+.hero-name {
+  align-self: end;
+  font: 800 2.8rem/0.9 var(--display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.hero-tag {
+  align-self: start;
+  font-size: 1rem;
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+.hero-bar {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  height: 8px;
+  max-width: 520px;
+  transform-origin: left;
+  animation: hero-bar-in 0.7s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.hero-bar i {
+  flex: 1 1 0;
+  border-radius: 3px;
+  background: var(--block);
+}
+
+@keyframes hero-in {
   from {
-    transform: translateY(-40px);
+    transform: translateY(14px);
     opacity: 0;
+  }
+}
+
+@keyframes hero-bar-in {
+  from {
+    transform: scaleX(0);
   }
 }
 
@@ -1954,9 +1977,38 @@ small {
     padding: 56px;
   }
 
-  .stack span {
-    height: 64px;
-    font-size: 1.8rem;
+  .hero-ghost {
+    top: -6%;
+    right: -10%;
+    bottom: auto;
+    height: 76%;
+  }
+
+  .hero-brand {
+    grid-template-columns: none;
+    justify-items: start;
+    gap: 10px;
+  }
+
+  .hero-icon {
+    grid-row: auto;
+    width: 112px;
+    height: 112px;
+    padding: 25px 27px 25px 23px;
+    border-radius: 26px;
+    margin-bottom: 18px;
+  }
+
+  .hero-name {
+    font-size: 6rem;
+  }
+
+  .hero-tag {
+    font-size: 1.5rem;
+  }
+
+  .hero-bar {
+    height: 12px;
   }
 
   .login-form {

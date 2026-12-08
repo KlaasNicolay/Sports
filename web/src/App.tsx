@@ -43,12 +43,7 @@ function Shell() {
     <div className="shell" data-focus={focus ? "" : undefined}>
       <nav className="nav" aria-label="Hoofdmenu">
         <span className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
+          <img className="brand-icon" src="/icon.svg" alt="" width="30" height="30" />
           Exposure
         </span>
         {tabs.map((t) => (
