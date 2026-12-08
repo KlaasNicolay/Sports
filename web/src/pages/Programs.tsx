@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Program, Workout } from "../../../shared/types";
 import { api } from "../api";
+import { useCoach } from "../coach";
+import { CoachCard } from "../components/CoachCard";
 import { Confirm } from "../components/Confirm";
 import { Empty, ErrorNote, Icon, Loading, PageHead, Sheet } from "../components/ui";
 import { BLOCK_LABEL } from "../format";
@@ -16,6 +18,7 @@ export function Programs() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data, isPending, error } = usePrograms();
+  const { data: coach } = useCoach();
   const [naming, setNaming] = useState<{ program: Program | null } | null>(null);
   const [removing, setRemoving] = useState<{ kind: "program"; item: Program } | { kind: "workout"; item: Workout } | null>(
     null,
@@ -39,7 +42,8 @@ export function Programs() {
     mutationFn: () =>
       removing!.kind === "program" ? api.deleteProgram(removing!.item.id) : api.deleteWorkout(removing!.item.id),
     onSuccess: () => setRemoving(null),
-    onSettled: refresh,
+    // Het programma van de Coach weggooien stopt ook de Coach.
+    onSettled: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["coach"] })]),
   });
 
   if (isPending) return <Loading />;
@@ -58,6 +62,9 @@ export function Programs() {
           </button>
         }
       />
+
+      {/* Met een lopend plan staat de Coach hieronder al als programma. */}
+      {coach?.status !== "active" && <CoachCard />}
 
       {isEmpty && (
         <Empty title="Nog geen programma">
@@ -79,10 +86,18 @@ export function Programs() {
 
       {data.programs.map((p) => {
         const workouts = data.workouts.filter((w) => w.programId === p.id);
+        const byCoach = coach?.status === "active" && coach.programId === p.id;
         return (
           <section key={p.id} className="program">
             <header className="section-head">
-              <h2>{p.name}</h2>
+              <div>
+                <h2>{p.name}</h2>
+                {byCoach && (
+                  <Link className="coach-link" to="/coach">
+                    {p.description || "Gemaakt door de Coach"} · naar de Coach
+                  </Link>
+                )}
+              </div>
               <Menu label={`Opties voor ${p.name}`}>
                 <button onClick={() => setNaming({ program: p })}>
                   <Icon name="edit" size={18} /> Naam wijzigen

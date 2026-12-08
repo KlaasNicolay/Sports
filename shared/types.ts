@@ -220,3 +220,67 @@ export interface Friends {
   following: UserListEntry[];
   followers: UserListEntry[];
 }
+
+// --- Coach --------------------------------------------------------------------
+
+export type CoachGoal = "strength" | "general" | "condition";
+export type CoachLevel = "beginner" | "intermediate" | "advanced";
+/** Materiaal dat je hebt: een pull-up-bar en/of een barbell met gewichten. */
+export type CoachEquipment = "bar" | "barbell";
+export type CoachFocus = "full" | "upper" | "lower" | "conditioning";
+export type CoachRating = "easy" | "good" | "hard";
+
+export const COACH_GOALS: CoachGoal[] = ["strength", "general", "condition"];
+export const COACH_LEVELS: CoachLevel[] = ["beginner", "intermediate", "advanced"];
+export const COACH_EQUIPMENT: CoachEquipment[] = ["bar", "barbell"];
+export const COACH_DAYS = [2, 3, 4, 5] as const;
+export const COACH_MINUTES = [20, 30, 45, 60] as const;
+export const COACH_RATINGS: CoachRating[] = ["easy", "good", "hard"];
+
+/** Wat je de Coach bij de start vertelt. */
+export interface CoachProfile {
+  goal: CoachGoal;
+  level: CoachLevel;
+  daysPerWeek: (typeof COACH_DAYS)[number];
+  minutes: (typeof COACH_MINUTES)[number];
+  equipment: CoachEquipment[];
+}
+
+/** Aanpassingen voor één dag ("Sessie aanpassen"). */
+export interface CoachDayOptions {
+  shorter: boolean;
+  noEquipment: boolean;
+  /** Oefeningen die je op deze dag niet wilt doen; de Coach kiest een alternatief. */
+  avoid: string[];
+}
+
+export interface CoachDay {
+  id: string;
+  dayIndex: number;
+  focus: CoachFocus;
+  /** De training in het Coach-programma; staat ook gewoon bij Programma's. */
+  workoutId: string;
+  name: string;
+  /** Geschatte duur in minuten. */
+  minutes: number;
+  /** true in de testweek */
+  test: boolean;
+  options: CoachDayOptions;
+  /** De gelogde training, zodra deze dag gedaan is. */
+  sessionId: string | null;
+  rating: CoachRating | null;
+}
+
+export interface CoachPlan {
+  id: string;
+  status: "active" | "done";
+  profile: CoachProfile;
+  week: number;
+  weeks: number;
+  programId: string;
+  startedAt: string;
+  /** De dagen van de huidige week. */
+  days: CoachDay[];
+  /** Aantal trainingen dat je in dit programma hebt gedaan. */
+  sessionsDone: number;
+}

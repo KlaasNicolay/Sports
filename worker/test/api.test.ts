@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
+  CoachPlan,
   ExerciseStats,
   ExerciseStatRow,
   LoggedSet,
@@ -9,6 +10,7 @@ import type {
   UserProfile,
   Workout,
 } from "../../shared/types";
+import type { CoachState } from "../../shared/coach";
 import { getPlatformProxy } from "wrangler";
 import app from "../src/index";
 
@@ -322,5 +324,171 @@ describe("vrienden", () => {
 
     await kees.call("DELETE", `/users/${piet.id}/follow`);
     expect((await kees.call("GET", "/feed")).body.sessions).toHaveLength(0);
+  });
+});
+
+describe("coach", () => {
+  const profile = { goal: "general", level: "intermediate", daysPerWeek: 3, minutes: 30, equipment: ["bar"] };
+  type Call = ReturnType<typeof client>;
+
+  const workoutsOf = async (call: Call) => (await call<{ workouts: Workout[] }>("GET", "/programs")).body.workouts;
+  const exercisesOf = (w: Workout) => w.blocks.flatMap((b) => b.items.map((i) => i.exerciseId));
+
+  /** Logt een Coach-training precies zoals hij is voorgeschreven. */
+  async function logDay(call: Call, workout: Workout, day: string) {
+    const sets: LoggedSet[] = workout.blocks.flatMap((b) =>
+      b.items.flatMap((item, position) =>
+        item.sets.map((set, setIndex) => ({ exerciseId: item.exerciseId, blockType: b.type, position, setIndex, ...set })),
+      ),
+    );
+    const id = crypto.randomUUID();
+    const res = await call("PUT", `/sessions/${id}`, session(day, sets, { name: workout.name, workoutId: workout.id }));
+    expect(res.status).toBe(201);
+    return id;
+  }
+
+  const stateOf = async (planId: string) =>
+    JSON.parse(
+      (await env.DB.prepare(`SELECT state FROM coach_plans WHERE id = ?`).bind(planId).first<{ state: string }>())!.state,
+    ) as CoachState;
+
+  it("bouwt een programma uit de intake en past een dag aan", async () => {
+    const { call } = await register("coachstart");
+    expect((await call("GET", "/coach")).body.plan).toBeNull();
+    expect((await call("POST", "/coach", { ...profile, daysPerWeek: 9 })).status).toBe(400);
+    expect((await call("POST", "/coach", { ...profile, equipment: ["kettlebell"] })).status).toBe(400);
+
+    const made = await call<{ plan: CoachPlan }>("POST", "/coach", profile);
+    expect(made.status).toBe(201);
+    const plan = made.body.plan;
+    expect(plan).toMatchObject({ status: "active", week: 1, weeks: 8, sessionsDone: 0 });
+    expect(plan.days).toHaveLength(3);
+
+    // De trainingen zijn gewone trainingen in een eigen programma.
+    const list = await call<{ programs: { id: string; name: string }[]; workouts: Workout[] }>("GET", "/programs");
+    expect(list.body.programs[0]).toMatchObject({ id: plan.programId, name: "Coach · Allround fit" });
+    expect(list.body.workouts.map((w) => w.id).sort()).toEqual(plan.days.map((d) => d.workoutId).sort());
+    const before = list.body.workouts.find((w) => w.id === plan.days[0].workoutId)!;
+    expect(before.blocks.map((b) => b.type)).toEqual(["warmup", "skill", "strength", "finisher"]);
+
+    // Korter: minder tijd. Wisselen: die oefening komt niet meer voor.
+    const korter = await call<{ plan: CoachPlan }>("POST", `/coach/days/${plan.days[0].id}/adapt`, { shorter: true });
+    expect(korter.body.plan.days[0].minutes).toBeLessThan(plan.days[0].minutes);
+    expect(korter.body.plan.days[0].options.shorter).toBe(true);
+    const swap = before.blocks.find((b) => b.type === "strength")!.items[0].exerciseId;
+    const gewisseld = await call<{ plan: CoachPlan }>("POST", `/coach/days/${plan.days[0].id}/adapt`, { swap });
+    expect(gewisseld.body.plan.days[0].options.avoid).toEqual([swap]);
+    const after = (await workoutsOf(call)).find((w) => w.id === plan.days[0].workoutId)!;
+    expect(exercisesOf(after)).not.toContain(swap);
+
+    // Zonder materiaal: geen oefeningen aan de stang.
+    await call("POST", `/coach/days/${plan.days[0].id}/adapt`, { reset: true, noEquipment: true });
+    const zonder = (await workoutsOf(call)).find((w) => w.id === plan.days[0].workoutId)!;
+    expect(exercisesOf(zonder).some((e) => e.includes("pull-up") || e.includes("chin-up"))).toBe(false);
+
+    // Een weggegooide training komt terug zolang de dag open staat.
+    expect((await call("DELETE", `/workouts/${plan.days[1].workoutId}`)).status).toBe(200);
+    await call("GET", "/coach");
+    expect((await workoutsOf(call)).map((w) => w.id)).toContain(plan.days[1].workoutId);
+
+    const ander = await register("coachgluurder");
+    expect((await ander.call("POST", `/coach/days/${plan.days[0].id}/adapt`, { shorter: true })).status).toBe(404);
+  });
+
+  it("leert van feedback en schuift door naar de volgende week", async () => {
+    const { call } = await register("coachweek");
+    const plan = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
+    const start = await stateOf(plan.id);
+    const workouts = await workoutsOf(call);
+    const [een, twee] = plan.days;
+
+    expect((await call("POST", `/coach/days/${een.id}/rating`, { rating: "easy" })).status).toBe(400);
+    const sessie = await logDay(call, workouts.find((w) => w.id === een.workoutId)!, "2026-12-01");
+    let nu = (await call<{ plan: CoachPlan }>("GET", "/coach")).body.plan;
+    expect(nu.days[0].sessionId).toBe(sessie);
+    expect(nu.sessionsDone).toBe(1);
+    expect((await call("POST", `/coach/days/${een.id}/adapt`, { shorter: true })).status).toBe(400);
+    expect((await call("POST", `/coach/days/${een.id}/rating`, { rating: "zwaar" })).status).toBe(400);
+    nu = (await call<{ plan: CoachPlan }>("POST", `/coach/days/${een.id}/rating`, { rating: "easy" })).body.plan;
+    expect(nu.days[0].rating).toBe("easy");
+
+    // Een verwijderde sessie zet de dag weer open.
+    const weg = await logDay(call, workouts.find((w) => w.id === twee.workoutId)!, "2026-12-03");
+    expect((await call("DELETE", `/sessions/${weg}`)).status).toBe(200);
+    nu = (await call<{ plan: CoachPlan }>("GET", "/coach")).body.plan;
+    expect(nu.days[1].sessionId).toBeNull();
+    expect(nu.sessionsDone).toBe(1);
+
+    expect((await call("POST", "/coach/next", { week: 2 })).status).toBe(409);
+    const volgende = await call<{ plan: CoachPlan }>("POST", "/coach/next", { week: 1 });
+    expect(volgende.body.plan.week).toBe(2);
+    expect(volgende.body.plan.days).toHaveLength(3);
+    expect(volgende.body.plan.days.every((d) => !d.sessionId)).toBe(true);
+    // Twee keer tikken slaat geen week over.
+    expect((await call("POST", "/coach/next", { week: 1 })).status).toBe(409);
+
+    // Oude trainingen zijn weg, de sessie staat nog in het logboek.
+    const ids = (await workoutsOf(call)).map((w) => w.id);
+    expect(ids.sort()).toEqual(volgende.body.plan.days.map((d) => d.workoutId).sort());
+    expect((await call("GET", `/sessions/${sessie}`)).status).toBe(200);
+
+    // "Te licht" met alles gehaald: de Coach is omhoog gegaan.
+    const verder = await stateOf(plan.id);
+    const omhoog = (["push", "pull", "legs", "hinge", "core"] as const).filter(
+      (p) => verder.levels[p].ex > start.levels[p].ex || verder.levels[p].step > start.levels[p].step,
+    );
+    expect(omhoog.length).toBeGreaterThan(0);
+    expect(verder.engine).toBeGreaterThan(start.engine);
+  });
+
+  it("past instellingen aan, rondt af na acht weken en stopt", async () => {
+    const { call } = await register("coacheind");
+    let plan = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
+    const eerste = (await workoutsOf(call)).find((w) => w.id === plan.days[0].workoutId)!;
+    await logDay(call, eerste, "2026-12-01");
+
+    // Meer dagen en langer: de gedane dag blijft, de rest wordt opnieuw gemaakt.
+    plan = (await call<{ plan: CoachPlan }>("PATCH", "/coach", { daysPerWeek: 4, minutes: 45, equipment: [] })).body.plan;
+    expect(plan.profile).toMatchObject({ daysPerWeek: 4, minutes: 45, equipment: [], level: "intermediate" });
+    expect(plan.days).toHaveLength(4);
+    expect(plan.days[0].sessionId).not.toBeNull();
+    expect(plan.days[1].minutes).toBeGreaterThan(30);
+    expect(await workoutsOf(call)).toHaveLength(4);
+    plan = (await call<{ plan: CoachPlan }>("PATCH", "/coach", { daysPerWeek: 2 })).body.plan;
+    expect(plan.days).toHaveLength(2);
+    expect(await workoutsOf(call)).toHaveLength(2);
+    expect((await call("PATCH", "/coach", { minutes: 17 })).status).toBe(400);
+
+    for (let week = 1; week <= 7; week++) {
+      plan = (await call<{ plan: CoachPlan }>("POST", "/coach/next", { week })).body.plan;
+      expect(plan).toMatchObject({ status: "active", week: week + 1 });
+    }
+    expect(plan.days.every((d) => d.test)).toBe(true);
+    plan = (await call<{ plan: CoachPlan }>("POST", "/coach/next", { week: 8 })).body.plan;
+    expect(plan).toMatchObject({ status: "done", days: [] });
+    expect((await call<{ programs: unknown[] }>("GET", "/programs")).body.programs).toHaveLength(0);
+    expect((await call("POST", "/coach/next", { week: 8 })).status).toBe(404);
+
+    // Een vervolg neemt de stand over.
+    const stand = await stateOf(plan.id);
+    const vervolg = (await call<{ plan: CoachPlan }>("POST", "/coach", { ...profile, level: "beginner", carry: true })).body.plan;
+    expect(vervolg).toMatchObject({ status: "active", week: 1 });
+    expect(await stateOf(vervolg.id)).toEqual(stand);
+
+    // Een tweede start vervangt het lopende programma.
+    const nieuw = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
+    expect((await call<{ programs: { id: string }[] }>("GET", "/programs")).body.programs.map((p) => p.id)).toEqual([
+      nieuw.programId,
+    ]);
+
+    // Het programma weggooien bij Programma's stopt de Coach ook.
+    expect((await call("DELETE", `/programs/${nieuw.programId}`)).status).toBe(200);
+    expect((await call("GET", "/coach")).body.plan).toBeNull();
+
+    await call("POST", "/coach", profile);
+    expect((await call("DELETE", "/coach")).status).toBe(200);
+    expect((await call("GET", "/coach")).body.plan).toBeNull();
+    expect((await call<{ workouts: unknown[] }>("GET", "/programs")).body.workouts).toHaveLength(0);
+    expect((await call("DELETE", "/coach")).status).toBe(404);
   });
 });

@@ -1,4 +1,7 @@
 import type {
+  CoachPlan,
+  CoachProfile,
+  CoachRating,
   Comment,
   Exercise,
   ExerciseStatRow,
@@ -114,4 +117,15 @@ export const api = {
   friends: () => call<Friends>("GET", "/friends"),
   profile: (handle: string) => call<UserProfile>("GET", `/users/${handle}`),
   follow: (id: string, on: boolean) => call(on ? "POST" : "DELETE", `/users/${id}/follow`),
+
+  coach: () => call<{ plan: CoachPlan | null }>("GET", "/coach").then((r) => r.plan),
+  startCoach: (input: CoachProfile & { carry?: boolean }) =>
+    call<{ plan: CoachPlan }>("POST", "/coach", input).then((r) => r.plan),
+  updateCoach: (input: Partial<CoachProfile>) => call<{ plan: CoachPlan }>("PATCH", "/coach", input).then((r) => r.plan),
+  stopCoach: () => call("DELETE", "/coach"),
+  coachNext: (week: number) => call<{ plan: CoachPlan }>("POST", "/coach/next", { week }).then((r) => r.plan),
+  rateCoachDay: (id: string, rating: CoachRating) =>
+    call<{ plan: CoachPlan }>("POST", `/coach/days/${id}/rating`, { rating }).then((r) => r.plan),
+  adaptCoachDay: (id: string, input: { shorter?: boolean; noEquipment?: boolean; swap?: string; reset?: boolean }) =>
+    call<{ plan: CoachPlan }>("POST", `/coach/days/${id}/adapt`, input).then((r) => r.plan),
 };

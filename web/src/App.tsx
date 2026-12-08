@@ -1,6 +1,7 @@
 import { NavLink, Route, Routes, useLocation } from "react-router";
 import { AuthGate, useMe } from "./auth";
 import { Icon, type IconName } from "./components/ui";
+import { Coach } from "./pages/Coach";
 import { ExerciseProgress } from "./pages/ExerciseProgress";
 import { Feed } from "./pages/Feed";
 import { Friends } from "./pages/Friends";
@@ -63,6 +64,7 @@ function Shell() {
           <Route path="/programs" element={<Programs />} />
           <Route path="/workouts/:id" element={<WorkoutEditor />} />
           <Route path="/train" element={<Train />} />
+          <Route path="/coach" element={<Coach />} />
           <Route path="/progress" element={<Progress />} />
           <Route path="/progress/:id" element={<ExerciseProgress />} />
           <Route path="/s/:id" element={<SessionPage />} />

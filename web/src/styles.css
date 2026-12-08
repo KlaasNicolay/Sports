@@ -1958,6 +1958,423 @@ small {
   }
 }
 
+/* --- Coach --------------------------------------------------------------- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+a[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.coach-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.coach-card > span,
+.coach-card-main {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.coach-card strong {
+  font-size: 1.1rem;
+  line-height: 1.25;
+}
+
+.coach-card .kicker,
+.coach-card small {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.coach-card .btn-primary {
+  background: var(--bg);
+  color: var(--ink);
+  border-color: var(--bg);
+}
+
+.coach-card-invite {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+}
+
+.coach-dots {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+  list-style: none;
+}
+
+.coach-dots li {
+  width: 26px;
+  height: 6px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.28;
+}
+
+.coach-dots li[data-done] {
+  background: var(--volt);
+  opacity: 1;
+}
+
+.coach-link {
+  font-size: 0.88rem;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* De trap: acht weken, met de herstelweek als stap terug. */
+.coach-phase {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.coach-stairs {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  align-items: end;
+  list-style: none;
+}
+
+.coach-stairs li {
+  display: grid;
+  gap: 6px;
+  justify-items: stretch;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-stairs i {
+  display: block;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--line);
+  transform-origin: bottom;
+  animation: stair-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.coach-stairs li:nth-child(2) i { animation-delay: 0.04s; }
+.coach-stairs li:nth-child(3) i { animation-delay: 0.08s; }
+.coach-stairs li:nth-child(4) i { animation-delay: 0.12s; }
+.coach-stairs li:nth-child(5) i { animation-delay: 0.16s; }
+.coach-stairs li:nth-child(6) i { animation-delay: 0.2s; }
+.coach-stairs li:nth-child(7) i { animation-delay: 0.24s; }
+.coach-stairs li:nth-child(8) i { animation-delay: 0.28s; }
+
+@keyframes stair-in {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.coach-stairs li[data-state="done"] i {
+  background: var(--ink);
+}
+
+.coach-stairs li[data-state="now"] {
+  color: var(--ink);
+}
+
+.coach-stairs li[data-state="now"] i {
+  background: var(--volt);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.coach-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.coach-day {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.coach-day-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.coach-day-head h3 {
+  font-family: var(--display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.coach-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sunken);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.coach-status[data-done] {
+  background: var(--volt);
+  color: var(--volt-ink);
+}
+
+.coach-test {
+  padding: 8px 12px;
+  border-left: 3px solid var(--finisher);
+  border-radius: 4px;
+  background: var(--sunken);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.coach-items summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.coach-items summary::-webkit-details-marker {
+  display: none;
+}
+
+.coach-items[open] summary .icon {
+  transform: rotate(180deg);
+}
+
+.coach-items section {
+  padding-top: 12px;
+}
+
+.coach-items ul {
+  list-style: none;
+}
+
+.coach-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.coach-items li > span {
+  display: grid;
+  min-width: 0;
+}
+
+.coach-day-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.coach-day-actions .btn-volt {
+  flex: 1;
+}
+
+.chip-plain {
+  border-style: dashed;
+}
+
+.coach-rate {
+  display: grid;
+  gap: 10px;
+}
+
+.coach-rating {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.coach-rating button {
+  min-height: 48px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.coach-rating button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.coach-close {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 18px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.coach-close > div {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 4px;
+}
+
+/* Intake */
+.coach-q {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.coach-q legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.coach-q + .coach-q {
+  margin-top: 10px;
+}
+
+.coach-options {
+  display: grid;
+  gap: 8px;
+}
+
+.coach-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.coach-option:has(input:checked) {
+  border-color: var(--ink);
+}
+
+.coach-option input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 50%;
+}
+
+.coach-option input:checked {
+  border-color: var(--ink);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 4px var(--surface);
+}
+
+.coach-option span {
+  display: grid;
+}
+
+.coach-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.coach-steps button {
+  display: grid;
+  justify-items: center;
+  padding: 10px 0 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.coach-steps strong {
+  font-family: var(--display);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.coach-steps button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.coach-steps button[aria-pressed="true"] small {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.coach-submit {
+  min-height: 54px;
+  margin-top: 6px;
+}
+
+@media (min-width: 900px) {
+  .coach-phase {
+    grid-template-columns: minmax(280px, 380px) 1fr;
+    align-items: end;
+    gap: 28px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

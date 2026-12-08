@@ -206,6 +206,17 @@ sessionRoutes.put("/sessions/:id", async (c) => {
         ),
     ),
   ];
+  // Hoort de training bij een dag van de Coach, dan is die dag hiermee gedaan (ook vanaf de Watch).
+  if (workoutId) {
+    statements.push(
+      db
+        .prepare(
+          `UPDATE coach_days SET session_id = ?, completed_at = ?
+            WHERE workout_id = ? AND user_id = ? AND session_id IS NULL`,
+        )
+        .bind(id, ts, workoutId, me.id),
+    );
+  }
   await db.batch(statements);
 
   const { summary } = await visibleSession(c, id);
@@ -245,9 +256,14 @@ sessionRoutes.patch("/sessions/:id", async (c) => {
 
 sessionRoutes.delete("/sessions/:id", async (c) => {
   const id = reqId(c.req.param("id"), "id");
-  const res = await c.env.DB.prepare(`DELETE FROM sessions WHERE id = ? AND user_id = ?`)
-    .bind(id, c.get("user").id)
-    .run();
+  const me = c.get("user").id;
+  const [res] = await c.env.DB.batch([
+    c.env.DB.prepare(`DELETE FROM sessions WHERE id = ? AND user_id = ?`).bind(id, me),
+    // Was dit een training van de Coach, dan staat die dag weer open.
+    c.env.DB.prepare(
+      `UPDATE coach_days SET session_id = NULL, rating = NULL, completed_at = NULL WHERE session_id = ? AND user_id = ?`,
+    ).bind(id, me),
+  ]);
   if (!res.meta.changes) throw notFound("Training niet gevonden");
   return c.json({ ok: true });
 });

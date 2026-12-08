@@ -53,10 +53,23 @@ Let op bij het gratis Workers-abonnement: dat staat 10 ms rekentijd per aanvraag
 
 ## Hoe het werkt
 
-- **Programma bouwen.** Een programma bevat trainingen; een training bestaat uit blokken (warming-up, skill, kracht, finisher) met oefeningen en per oefening sets met herhalingen, gewicht of tijd. Er zijn 87 ingebouwde oefeningen in barbell, gymnastics en bodyweight; eigen oefeningen voeg je toe vanuit de kiezer.
+- **Programma bouwen.** Een programma bevat trainingen; een training bestaat uit blokken (warming-up, skill, kracht, finisher) met oefeningen en per oefening sets met herhalingen, gewicht of tijd. Er zijn 112 ingebouwde oefeningen in barbell, gymnastics en bodyweight; eigen oefeningen voeg je toe vanuit de kiezer.
+- **Coach.** Geen zin om te bouwen? De Coach stelt vijf vragen (doel, niveau, dagen per week, tijd per training, materiaal) en maakt een programma van acht weken. Zie hieronder.
 - **Loggen.** Een lopende training staat in de browser tot je hem afrondt; herladen of de app sluiten kost je niets. Alleen afgevinkte sets worden opgeslagen. De Watch-app logt dezelfde trainingen en stuurt hartslag en calorieën uit Apple Health mee.
 - **Voortgang.** Bij het opslaan vergelijkt de API elke oefening met alles wat je eerder deed en markeert PR's (zwaarste set, geschatte 1RM volgens Epley, meeste herhalingen, langste tijd). De eerste keer dat je een oefening logt telt niet als PR.
 - **Vrienden.** Iedereen met een account kan je volgen. Volgers zien alleen trainingen die je deelt; dat stel je per training in, met een standaard in je instellingen.
+
+## De Coach
+
+De Coach werkt met vaste regels, zonder taalmodel: dezelfde antwoorden geven hetzelfde programma, en het kost niets per gebruiker. De regels staan in `shared/coach.ts`, de API in `worker/src/routes/coach.ts`.
+
+- **Gewone trainingen.** De Coach zet zijn trainingen als gewone trainingen in een eigen programma ("Coach · …"). Je kunt ze dus bewerken, en ze staan vanzelf op de Watch. Elke week maakt de Coach de trainingen van die week; de vorige verdwijnen, wat je gelogd hebt blijft.
+- **Acht weken.** Instap, twee weken opbouw, een herstelweek, drie weken intensiteit en een testweek. In de testweek doe je per oefening één set, zoveel als je kunt.
+- **Ladders.** Per beweging (duwen, trekken, benen, heupen, core) is er een ladder van makkelijk naar zwaar, bv. incline push-up → knee push-up → push-up → diamond push-up. Je klimt eerst in herhalingen, daarna naar de volgende variant. Met een barbell rekent de Coach het gewicht uit je geschatte 1RM uit het logboek.
+- **Feedback.** Na een training zeg je "te licht", "goed" of "te zwaar". Bij het afsluiten van de week kijkt de Coach daarnaar en naar wat je werkelijk hebt gelogd: te licht en alles gehaald is twee stappen omhoog, goed en alles gehaald één, te zwaar één terug.
+- **Aanpassen.** Per training: korter, zonder materiaal, of een oefening wisselen voor een variant. Aanpassen maakt die training opnieuw; wat je er zelf aan had veranderd vervalt dan.
+
+Een week sluit je zelf af ("Door naar week 3"); de Coach schuift niet vanzelf door op de kalender. Open trainingen vervallen dan.
 
 ## Inloggen en beveiliging
 
@@ -80,3 +93,5 @@ De link is een uur geldig en werkt één keer. Wie hem opent kiest een nieuw wac
 - Een limiet op inlogpogingen. Zet daarvoor een rate-limiting-regel op `/api/auth/*` in Cloudflare voordat je de app breed deelt.
 - Volgverzoeken goedkeuren, meldingen, en trainingen bewerken nadat ze zijn opgeslagen.
 - Een lopende training op het ene apparaat voortzetten op het andere.
+- De Coach in de Watch-app zelf: de trainingen staan er wel, maar "hoe zwaar was het" geef je in de web- of iPhone-app.
+- Uitlegvideo's bij oefeningen, en een Coach die rekening houdt met blessures.

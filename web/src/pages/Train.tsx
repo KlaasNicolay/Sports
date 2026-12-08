@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import type { BlockType, Exercise, Measure, SessionInput, Visibility } from "../../../shared/types";
+import type { BlockType, CoachRating, Exercise, Measure, SessionInput, Visibility } from "../../../shared/types";
 import { api } from "../api";
 import { useMe } from "../auth";
+import { useCoach } from "../coach";
+import { CoachCard } from "../components/CoachCard";
 import { Confirm } from "../components/Confirm";
 import { ExercisePicker, useExerciseMap } from "../components/ExercisePicker";
 import { Empty, ErrorNote, Icon, Loading, NumInput, PageHead, Sheet } from "../components/ui";
@@ -21,12 +23,14 @@ import {
   type ActiveSession,
   type ActiveSet,
 } from "../workout";
+import { RatingButtons } from "./Coach";
 import { usePrograms } from "./Programs";
 import { SetFields } from "./WorkoutEditor";
 
 export function Train() {
   const [params, setParams] = useSearchParams();
   const { data, isPending, error } = usePrograms();
+  const { data: coach } = useCoach();
   const [active, setActiveState] = useState<ActiveSession | null>(loadActive);
   const setActive = (next: ActiveSession | null) => {
     storeActive(next);
@@ -46,10 +50,13 @@ export function Train() {
   if (isPending) return <Loading />;
   if (error) return <ErrorNote error={error} />;
 
-  const withItems = data.workouts.filter((w) => itemCount(w) > 0);
+  // De trainingen van de Coach start je vanaf zijn eigen kaart.
+  const coachProgram = coach?.status === "active" ? coach.programId : null;
+  const withItems = data.workouts.filter((w) => itemCount(w) > 0 && w.programId !== coachProgram);
   return (
     <div className="page">
       <PageHead title="Train" />
+      <CoachCard />
       <button className="start-free" onClick={() => setActive(startSession(null))}>
         <span>
           <strong>Vrije training</strong>
@@ -58,36 +65,35 @@ export function Train() {
         <Icon name="play" filled />
       </button>
 
-      {withItems.length === 0 ? (
+      {withItems.length === 0 && !coachProgram && (
         <Empty title="Nog geen trainingen">
           <p>Bouw een training bij Programma's. Daarna start je hem hier, of op je Watch.</p>
         </Empty>
-      ) : (
-        data.programs
-          .map((p) => ({ name: p.name, workouts: withItems.filter((w) => w.programId === p.id) }))
-          .concat({ name: "Losse trainingen", workouts: withItems.filter((w) => !w.programId) })
-          .filter((g) => g.workouts.length)
-          .map((group) => (
-            <section key={group.name}>
-              <header className="section-head">
-                <h2>{group.name}</h2>
-              </header>
-              <ul className="start-list">
-                {group.workouts.map((w) => (
-                  <li key={w.id}>
-                    <button onClick={() => setActive(startSession(w))}>
-                      <span>
-                        <strong>{w.name}</strong>
-                        <small>{itemCount(w)} oefeningen</small>
-                      </span>
-                      <Icon name="play" filled />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
       )}
+      {data.programs
+        .map((p) => ({ name: p.name, workouts: withItems.filter((w) => w.programId === p.id) }))
+        .concat({ name: "Losse trainingen", workouts: withItems.filter((w) => !w.programId) })
+        .filter((g) => g.workouts.length)
+        .map((group) => (
+          <section key={group.name}>
+            <header className="section-head">
+              <h2>{group.name}</h2>
+            </header>
+            <ul className="start-list">
+              {group.workouts.map((w) => (
+                <li key={w.id}>
+                  <button onClick={() => setActive(startSession(w))}>
+                    <span>
+                      <strong>{w.name}</strong>
+                      <small>{itemCount(w)} oefeningen</small>
+                    </span>
+                    <Icon name="play" filled />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
     </div>
   );
 }
@@ -353,6 +359,11 @@ function Finish({
   const [kcal, setKcal] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [visibility, setVisibility] = useState<Visibility>(me.defaultVisibility);
+  // Is dit een training van de Coach, dan vragen we meteen hoe zwaar hij was.
+  const { data: coach } = useCoach();
+  const coachDay =
+    coach?.status === "active" ? coach.days.find((d) => d.workoutId === session.workoutId && !d.sessionId) : undefined;
+  const [rating, setRating] = useState<CoachRating | null>(null);
 
   const save = useMutation({
     mutationFn: () => {
@@ -376,6 +387,8 @@ function Finish({
     onSuccess: async (saved) => {
       // In de iPhone-app vult de native kant hartslag en calorieën aan uit Apple Health.
       postNative({ type: "sessionSaved", id: saved.id, startedAt: saved.startedAt, endedAt: saved.endedAt });
+      // Mislukt dit, dan kan het alsnog bij de Coach; de training zelf staat er al.
+      if (coachDay && rating) await api.rateCoachDay(coachDay.id, rating).catch(() => undefined);
       onSaved();
       await qc.invalidateQueries();
       navigate(`/s/${saved.id}`);
@@ -398,6 +411,12 @@ function Finish({
             ? `${sets.length} afgevinkte sets worden opgeslagen.`
             : "Je hebt geen sets afgevinkt; alleen de tijd wordt opgeslagen."}
         </p>
+        {coachDay && (
+          <div className="field">
+            <span>Hoe zwaar was het? De Coach past de volgende week erop aan.</span>
+            <RatingButtons value={rating} onChange={setRating} />
+          </div>
+        )}
         <label className="field">
           <span>Naam</span>
           <input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />

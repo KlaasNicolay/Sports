@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { ensureSchema } from "./db/schema";
 import { authRoutes } from "./routes/auth";
+import { coachRoutes } from "./routes/coach";
 import { exerciseRoutes } from "./routes/exercises";
 import { programRoutes } from "./routes/programs";
 import { sessionRoutes } from "./routes/sessions";
@@ -23,6 +24,7 @@ api.route("/", programRoutes);
 api.route("/", sessionRoutes);
 api.route("/", statsRoutes);
 api.route("/", socialRoutes);
+api.route("/", coachRoutes);
 
 api.notFound((c) => c.json({ error: "Niet gevonden" }, 404));
 

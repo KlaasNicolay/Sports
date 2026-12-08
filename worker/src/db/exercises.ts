@@ -68,6 +68,8 @@ const gymnastics: Seed[] = [
   ["gy-hollow-hold", "Hollow Hold", t],
   ["gy-arch-hold", "Arch Hold", t],
   ["gy-dead-hang", "Dead Hang", t],
+  ["gy-scapular-pull-up", "Scapular Pull-up", r],
+  ["gy-negative-pull-up", "Negative Pull-up", r],
 ];
 
 const bodyweight: Seed[] = [
@@ -100,6 +102,29 @@ const bodyweight: Seed[] = [
   ["bw-side-plank", "Side Plank", t],
   ["bw-wall-sit", "Wall Sit", t],
   ["bw-bear-crawl", "Bear Crawl", t],
+  ["bw-incline-push-up", "Incline Push-up", r],
+  ["bw-knee-push-up", "Knee Push-up", r],
+  ["bw-decline-push-up", "Decline Push-up", r],
+  ["bw-archer-push-up", "Archer Push-up", r],
+  ["bw-shoulder-tap", "Shoulder Tap", r],
+  ["bw-prone-y-raise", "Prone Y Raise", r],
+  ["bw-reverse-snow-angel", "Reverse Snow Angel", r],
+  ["bw-split-squat", "Split Squat", r],
+  ["bw-reverse-lunge", "Reverse Lunge", r],
+  ["bw-bulgarian-split-squat", "Bulgarian Split Squat", r],
+  ["bw-cossack-squat", "Cossack Squat", r],
+  ["bw-single-leg-glute-bridge", "Single-leg Glute Bridge", r],
+  ["bw-single-leg-rdl", "Single-leg Romanian Deadlift", r],
+  ["bw-crunch", "Crunch", r],
+  ["bw-bicycle-crunch", "Bicycle Crunch", r],
+  ["bw-leg-raise", "Leg Raise", r],
+  ["bw-sprawl", "Sprawl", r],
+  ["bw-skater-jump", "Skater Jump", r],
+  ["bw-tuck-jump", "Tuck Jump", r],
+  ["bw-inchworm", "Inchworm", r],
+  ["bw-lunge-rotation", "Lunge with Rotation", r],
+  ["bw-high-knees", "High Knees", t],
+  ["bw-arm-circle", "Arm Circles", t],
 ];
 
 export const BUILTIN_EXERCISES: { id: string; name: string; category: Category; measure: Measure }[] = [

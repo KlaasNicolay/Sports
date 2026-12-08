@@ -8,6 +8,7 @@ export function Confirm({
   title,
   message,
   confirmLabel,
+  tone = "danger",
   busy,
   error,
   onConfirm,
@@ -16,6 +17,8 @@ export function Confirm({
   title: string;
   message: string;
   confirmLabel: string;
+  /** "danger" voor iets wat je kwijtraakt, "primary" voor een gewone stap. */
+  tone?: "danger" | "primary";
   busy?: boolean;
   error?: unknown;
   onConfirm: () => void;
@@ -30,7 +33,7 @@ export function Confirm({
           <button className="btn btn-ghost" onClick={onCancel}>
             Annuleren
           </button>
-          <button className="btn btn-danger" onClick={onConfirm} disabled={busy}>
+          <button className={`btn btn-${tone}`} onClick={onConfirm} disabled={busy}>
             {confirmLabel}
           </button>
         </div>

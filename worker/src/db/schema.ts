@@ -12,6 +12,14 @@ type Migration = { sql: string; params?: unknown[] }[];
 
 const EPOCH = "2026-01-01T00:00:00.000Z";
 
+/** Zet de ingebouwde oefeningen erin; wat er al staat blijft ongemoeid. */
+function seedExercises(): Migration {
+  return BUILTIN_EXERCISES.map((e) => ({
+    sql: `INSERT OR IGNORE INTO exercises (id, owner_id, name, category, measure, created_at) VALUES (?, NULL, ?, ?, ?, ?)`,
+    params: [e.id, e.name, e.category, e.measure, EPOCH],
+  }));
+}
+
 const MIGRATIONS: Migration[] = [
   [
     `CREATE TABLE users (
@@ -119,10 +127,7 @@ const MIGRATIONS: Migration[] = [
     `CREATE INDEX comments_session ON comments(session_id, created_at)`,
   ].map((sql) => ({ sql })),
 
-  BUILTIN_EXERCISES.map((e) => ({
-    sql: `INSERT OR IGNORE INTO exercises (id, owner_id, name, category, measure, created_at) VALUES (?, NULL, ?, ?, ?, ?)`,
-    params: [e.id, e.name, e.category, e.measure, EPOCH],
-  })),
+  seedExercises(),
 
   // Eenmalige herstellinks voor een vergeten wachtwoord (zie scripts/reset-link.mjs).
   [
@@ -133,6 +138,45 @@ const MIGRATIONS: Migration[] = [
       expires_at TEXT NOT NULL
     )`,
     `CREATE INDEX password_resets_user ON password_resets(user_id)`,
+  ].map((sql) => ({ sql })),
+
+  // Oefeningen die na de eerste versie zijn toegevoegd (o.a. de makkelijkere varianten voor de Coach).
+  seedExercises(),
+
+  // De Coach: een plan per gebruiker en de dagen van elke week. De trainingen
+  // zelf staan als gewone trainingen in een programma (zie routes/coach.ts).
+  [
+    `CREATE TABLE coach_plans (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL,
+      profile TEXT NOT NULL,
+      state TEXT NOT NULL,
+      week INTEGER NOT NULL,
+      weeks INTEGER NOT NULL,
+      program_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX coach_plans_user ON coach_plans(user_id, created_at)`,
+    `CREATE TABLE coach_days (
+      id TEXT PRIMARY KEY,
+      plan_id TEXT NOT NULL REFERENCES coach_plans(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL,
+      week INTEGER NOT NULL,
+      day_index INTEGER NOT NULL,
+      focus TEXT NOT NULL,
+      workout_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      meta TEXT NOT NULL,
+      options TEXT NOT NULL,
+      session_id TEXT,
+      rating TEXT,
+      completed_at TEXT
+    )`,
+    `CREATE INDEX coach_days_plan ON coach_days(plan_id, week)`,
+    `CREATE INDEX coach_days_workout ON coach_days(workout_id)`,
+    `CREATE INDEX coach_days_session ON coach_days(session_id)`,
   ].map((sql) => ({ sql })),
 ];
 

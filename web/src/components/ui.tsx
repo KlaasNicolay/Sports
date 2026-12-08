@@ -29,6 +29,8 @@ const ICONS = {
   watch: "M8 6l1-4h6l1 4M8 18l1 4h6l1-4M6 6h12v12H6z",
   edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
   stop: "M7 7h10v10H7z",
+  swap: "M4 8h14l-3-3M20 16H6l3 3",
+  spark: "M12 3l2.2 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z",
 } as const;
 
 export type IconName = keyof typeof ICONS;
