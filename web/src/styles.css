@@ -1932,6 +1932,12 @@ small {
   margin-bottom: 6px;
 }
 
+.login-help {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 @media (min-width: 900px) {
   .login {
     grid-template-rows: none;

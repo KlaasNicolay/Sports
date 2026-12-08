@@ -123,6 +123,17 @@ const MIGRATIONS: Migration[] = [
     sql: `INSERT OR IGNORE INTO exercises (id, owner_id, name, category, measure, created_at) VALUES (?, NULL, ?, ?, ?, ?)`,
     params: [e.id, e.name, e.category, e.measure, EPOCH],
   })),
+
+  // Eenmalige herstellinks voor een vergeten wachtwoord (zie scripts/reset-link.mjs).
+  [
+    `CREATE TABLE password_resets (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX password_resets_user ON password_resets(user_id)`,
+  ].map((sql) => ({ sql })),
 ];
 
 async function currentVersion(db: D1Database): Promise<number> {

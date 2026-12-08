@@ -45,7 +45,7 @@ De tests draaien de API tegen een lege lokale D1-database.
 npm run deploy
 ```
 
-Wrangler vraagt de eerste keer om in te loggen en maakt de D1-database zelf aan (er staat bewust geen `database_id` in `wrangler.jsonc`). Het schema hoeft niet apart te worden uitgerold: de Worker werkt de database bij op de eerste aanvraag (`worker/src/db/schema.ts`).
+Wrangler vraagt de eerste keer om in te loggen. De D1-database van de live app staat in `wrangler.jsonc`; haal `database_name` en `database_id` daar weg als je een eigen kopie wilt, dan maakt Wrangler er zelf een aan. Het schema hoeft niet apart te worden uitgerold: de Worker werkt de database bij op de eerste aanvraag (`worker/src/db/schema.ts`).
 
 Liever automatisch bij elke push? Koppel de repository aan een Worker in het Cloudflare-dashboard (Workers Builds), met `npm run build` als build-commando en `npx wrangler deploy` als deploy-commando.
 
@@ -64,9 +64,19 @@ Let op bij het gratis Workers-abonnement: dat staat 10 ms rekentijd per aanvraag
 - De webapp gebruikt een HttpOnly-cookie; de iPhone- en Watch-app een eigen Bearer-token. In de database staan alleen hashes van tokens.
 - Wijzigingen met een cookie worden alleen geaccepteerd vanaf de eigen site.
 
+## Wachtwoord vergeten
+
+De app verstuurt nog geen mail, dus een herstellink maak je zelf aan en stuur je door:
+
+```bash
+npm run reset-link -- naam@voorbeeld.nl
+```
+
+De link is een uur geldig en werkt één keer. Wie hem opent kiest een nieuw wachtwoord en is daarna op alle andere apparaten uitgelogd.
+
 ## Nog niet in deze versie
 
-- Wachtwoord vergeten en e-mailadres bevestigen (er wordt geen mail verstuurd).
+- Zelf een herstellink aanvragen per mail, en je e-mailadres bevestigen (er wordt geen mail verstuurd).
 - Een limiet op inlogpogingen. Zet daarvoor een rate-limiting-regel op `/api/auth/*` in Cloudflare voordat je de app breed deelt.
 - Volgverzoeken goedkeuren, meldingen, en trainingen bewerken nadat ze zijn opgeslagen.
 - Een lopende training op het ene apparaat voortzetten op het andere.

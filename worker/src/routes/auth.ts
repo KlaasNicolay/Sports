@@ -9,6 +9,7 @@ import {
   requestToken,
   requireUser,
   revokeToken,
+  sha256,
   verifyPassword,
 } from "../auth";
 import { HttpError, bad, body, newId, now, oneOf, str, type AppEnv, type AuthUser, type Ctx } from "../util";
@@ -31,6 +32,13 @@ function setSessionCookie(c: Ctx, token: string) {
   });
 }
 
+function parsePassword(v: unknown): string {
+  const password = typeof v === "string" ? v : "";
+  if (password.length < 8) throw bad("Kies een wachtwoord van minstens 8 tekens");
+  if (password.length > 200) throw bad("Wachtwoord is te lang");
+  return password;
+}
+
 function parseHandle(v: unknown): string {
   const handle = str(v, "Gebruikersnaam", { max: 20 }).toLowerCase();
   if (!HANDLE_RE.test(handle)) {
@@ -47,9 +55,7 @@ authRoutes.post("/auth/register", async (c) => {
   if (!EMAIL_RE.test(email)) throw bad("Vul een geldig e-mailadres in");
   const name = str(data.name, "Naam", { max: 60 });
   const handle = parseHandle(data.handle);
-  const password = typeof data.password === "string" ? data.password : "";
-  if (password.length < 8) throw bad("Kies een wachtwoord van minstens 8 tekens");
-  if (password.length > 200) throw bad("Wachtwoord is te lang");
+  const password = parsePassword(data.password);
 
   const taken = await c.env.DB.prepare(`SELECT email, handle FROM users WHERE email = ? OR handle = ?`)
     .bind(email, handle)
@@ -97,6 +103,45 @@ authRoutes.post("/auth/login", async (c) => {
   const token = await issueToken(c.env.DB, row.id, "web");
   setSessionCookie(c, token);
   return c.json({ user: toMe(row) });
+});
+
+/**
+ * Stelt een nieuw wachtwoord in met een eenmalige herstellink. De link wordt
+ * buiten de app om aangemaakt (scripts/reset-link.mjs); er wordt nog geen
+ * mail verstuurd.
+ */
+authRoutes.post("/auth/reset", async (c) => {
+  const data = await body(c);
+  const password = parsePassword(data.password);
+  const expired = "Deze herstellink is verlopen of al gebruikt. Vraag een nieuwe aan.";
+  if (typeof data.token !== "string" || !/^[0-9a-f]{64}$/.test(data.token)) throw bad(expired);
+
+  // Verwijderen en teruggeven in één stap: een link werkt precies één keer.
+  const used = await c.env.DB.prepare(
+    `DELETE FROM password_resets WHERE token_hash = ? AND expires_at > ? RETURNING user_id AS userId`,
+  )
+    .bind(await sha256(data.token), now())
+    .first<{ userId: string }>();
+  if (!used) throw bad(expired);
+
+  const { hash, salt } = await hashPassword(password);
+  const db = c.env.DB;
+  await db.batch([
+    db.prepare(`UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?`).bind(hash, salt, used.userId),
+    // Andere herstellinks vervallen en alle apparaten moeten opnieuw inloggen.
+    db.prepare(`DELETE FROM password_resets WHERE user_id = ?`).bind(used.userId),
+    db.prepare(`DELETE FROM auth_tokens WHERE user_id = ?`).bind(used.userId),
+  ]);
+
+  const user = await db
+    .prepare(`SELECT id, name, handle, email, default_visibility AS defaultVisibility FROM users WHERE id = ?`)
+    .bind(used.userId)
+    .first<AuthUser>();
+  if (!user) throw bad(expired);
+
+  const token = await issueToken(db, user.id, "web");
+  setSessionCookie(c, token);
+  return c.json({ user: toMe(user) });
 });
 
 authRoutes.post("/auth/logout", async (c) => {

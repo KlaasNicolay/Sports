@@ -101,6 +101,44 @@ describe("inloggen", () => {
     expect((await other("GET", "/me")).status).toBe(401);
   });
 
+  it("stelt met een eenmalige herstellink een nieuw wachtwoord in", async () => {
+    const { call, id } = await register("herstel");
+    const token = "ab".repeat(32);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const insert = (tokenHash: string, expires: string) =>
+      env.DB.prepare(`INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`)
+        .bind(tokenHash, id, new Date().toISOString(), expires)
+        .run();
+    await insert(hash, new Date(Date.now() + 3_600_000).toISOString());
+
+    const fresh = client();
+    expect((await fresh("POST", "/auth/reset", { token: "cd".repeat(32), password: "nieuw-wachtwoord" })).status).toBe(400);
+    expect((await fresh("POST", "/auth/reset", { token, password: "kort" })).status).toBe(400);
+
+    const ok = await fresh("POST", "/auth/reset", { token, password: "nieuw-wachtwoord" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.user.handle).toBe("herstel");
+    // Meteen ingelogd op dit apparaat, uitgelogd op het oude.
+    expect((await fresh("GET", "/me")).status).toBe(200);
+    expect((await call("GET", "/me")).status).toBe(401);
+
+    // De link werkt één keer en het oude wachtwoord niet meer.
+    expect((await client()("POST", "/auth/reset", { token, password: "nog-een-wachtwoord" })).status).toBe(400);
+    const login = (password: string) => client()("POST", "/auth/login", { email: "herstel@example.com", password });
+    expect((await login("geheim-wachtwoord")).status).toBe(401);
+    expect((await login("nieuw-wachtwoord")).status).toBe(200);
+
+    // Een verlopen link wordt geweigerd.
+    const oud = "ef".repeat(32);
+    const oudDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(oud));
+    await insert(
+      [...new Uint8Array(oudDigest)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+      new Date(Date.now() - 1000).toISOString(),
+    );
+    expect((await client()("POST", "/auth/reset", { token: oud, password: "nieuw-wachtwoord" })).status).toBe(400);
+  });
+
   it("weigert wijzigingen met een cookie vanaf een andere site", async () => {
     const { call } = await register("csrf");
     const res = await call("POST", "/programs", { name: "X" }, { Origin: "https://kwaad.example" });

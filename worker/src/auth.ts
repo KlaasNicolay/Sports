@@ -39,7 +39,8 @@ export async function verifyPassword(password: string, hash: string, salt: strin
   return diff === 0;
 }
 
-async function sha256(value: string): Promise<string> {
+/** Tokens staan alleen als SHA-256-hash in de database. */
+export async function sha256(value: string): Promise<string> {
   return toHex(await crypto.subtle.digest("SHA-256", enc.encode(value)));
 }
 

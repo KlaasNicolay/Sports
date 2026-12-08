@@ -3,6 +3,20 @@ import { useState } from "react";
 import { api } from "../api";
 import { ErrorNote } from "../components/ui";
 
+/** De gestapelde blokken naast het formulier; ook gebruikt op de herstelpagina. */
+export function LoginHero() {
+  return (
+    <div className="login-hero" aria-hidden="true">
+      <div className="stack">
+        <span data-block="finisher">Finisher</span>
+        <span data-block="strength">Kracht</span>
+        <span data-block="skill">Skill</span>
+        <span data-block="warmup">Warming-up</span>
+      </div>
+    </div>
+  );
+}
+
 export function Login() {
   const qc = useQueryClient();
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -22,14 +36,7 @@ export function Login() {
 
   return (
     <div className="login">
-      <div className="login-hero" aria-hidden="true">
-        <div className="stack">
-          <span data-block="finisher">Finisher</span>
-          <span data-block="strength">Kracht</span>
-          <span data-block="skill">Skill</span>
-          <span data-block="warmup">Warming-up</span>
-        </div>
-      </div>
+      <LoginHero />
       <form
         className="login-form"
         onSubmit={(e) => {
@@ -94,6 +101,9 @@ export function Login() {
         >
           {mode === "login" ? "Nog geen account? Maak er een aan" : "Ik heb al een account"}
         </button>
+        {mode === "login" && (
+          <p className="login-help">Wachtwoord vergeten? Vraag de beheerder van Opbouw om een herstellink.</p>
+        )}
       </form>
     </div>
   );

@@ -10,8 +10,11 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // Geen database_id: Wrangler maakt de D1-database bij de eerste deploy zelf aan.
-  // Het schema wordt door de Worker zelf bijgewerkt (worker/src/db/schema.ts).
-  "d1_databases": [{ "binding": "DB" }],
+  // De database van de live app. Het schema wordt door de Worker zelf
+  // bijgewerkt (worker/src/db/schema.ts). Voor een eigen kopie van de app:
+  // haal database_name en database_id weg, dan maakt Wrangler er zelf een aan.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "opbouw-db", "database_id": "cd0cba69-af01-406d-a0b2-ca2b5809d220" }
+  ],
   "observability": { "enabled": true }
 }
