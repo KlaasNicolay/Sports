@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { api } from "../api";
 import { ErrorNote } from "../components/ui";
 
@@ -43,6 +44,7 @@ export function LoginHero() {
 
 export function Login() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [form, setForm] = useState({ name: "", handle: "", email: "", password: "" });
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -55,6 +57,8 @@ export function Login() {
       // Gegevens van een eerdere gebruiker mogen niet blijven hangen.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       qc.setQueryData(["me"], user);
+      // Een nieuw account begint bij de Coach: daar stel je je week in.
+      if (mode === "register") navigate("/coach", { replace: true });
     },
   });
 

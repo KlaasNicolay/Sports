@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   BLOCK_MAX_MINUTES,
   COACH_WEEKS,
@@ -70,53 +70,275 @@ function profileProblem(profile: CoachProfile): string | null {
 
 export function Coach() {
   const { data: plan, isPending, error } = useCoach();
+  const [params] = useSearchParams();
   if (isPending) return <Loading />;
   if (error) return <ErrorNote error={error} />;
-  if (!plan) return <Start />;
+  // /coach?nieuw: opnieuw beginnen, ook als er al een programma loopt.
+  if (!plan || params.has("nieuw")) return <Onboarding previous={plan} />;
   return plan.status === "done" ? <Done plan={plan} /> : <Week plan={plan} />;
 }
 
-/* --- Intake --------------------------------------------------------------- */
+/* --- Starten: stap voor stap ---------------------------------------------- */
 
-function Start() {
+type StepId = "welkom" | "doel" | "materiaal" | "week" | "sessie" | "voorkeuren" | "klaar";
+
+const STEP_TITLE: Record<StepId, string> = {
+  welkom: "Welkom",
+  doel: "Doel en niveau",
+  materiaal: "Materiaal",
+  week: "Jouw week",
+  sessie: "Je sessies",
+  voorkeuren: "Voorkeuren",
+  klaar: "Klaar om te starten",
+};
+
+/**
+ * De start van de Coach, één onderwerp per scherm. Voor een nieuwe gebruiker
+ * begint hij met een welkom; wie opnieuw begint, start met de eigen instellingen.
+ */
+function Onboarding({ previous }: { previous: CoachPlan | null }) {
   const navigate = useNavigate();
-  const [profile, setProfile] = useState(() => defaultProfile());
-  const start = useCoachMutation(() => api.startCoach(profile));
-  const problem = profileProblem(profile);
+  const steps: StepId[] = previous
+    ? ["doel", "materiaal", "week", "sessie", "voorkeuren", "klaar"]
+    : ["welkom", "doel", "materiaal", "week", "sessie", "voorkeuren", "klaar"];
+  const [index, setIndex] = useState(0);
+  const [profile, setProfile] = useState(() => previous?.profile ?? defaultProfile());
+  // Verder op wat je hebt opgebouwd, of je niveau opnieuw inschatten.
+  const [carry, setCarry] = useState(previous !== null);
+  const start = useCoachMutation(() => api.startCoach({ ...profile, carry }));
+  const step = steps[index];
+  const replacing = previous?.status === "active";
+
+  useEffect(() => {
+    // Met accolades: scrollTo geeft in nieuwe browsers een belofte terug, en die mag een effect niet teruggeven.
+    window.scrollTo(0, 0);
+  }, [index]);
+
+  const leave = () => navigate(previous ? "/coach" : "/train", { replace: true });
+  const back = () => (index === 0 ? leave() : setIndex(index - 1));
+  const next = () => setIndex(Math.min(index + 1, steps.length - 1));
+  const problem = step === "week" ? profileProblem(profile) : null;
+  const numbered: StepId[] = steps.filter((s) => s !== "welkom");
+  const position = numbered.indexOf(step);
+
   return (
-    <div className="page page-narrow">
-      <PageHead title="Coach" kicker="Programma op maat" back={() => navigate("/train")} />
-      <p className="lede">
-        Jij bepaalt het ritme van je week en hoe lang elk blok duurt. De Coach vult de blokken {COACH_WEEKS} weken lang
-        in en past zich aan op hoe het gaat.
-      </p>
+    <div className="page page-narrow wizard">
+      <PageHead
+        title={step === "welkom" ? "Exposure" : STEP_TITLE[step]}
+        kicker={step === "welkom" ? "Welkom" : `Coach · stap ${position + 1} van ${numbered.length}`}
+        back={back}
+      />
+      {step !== "welkom" && (
+        <ol className="wizard-steps" aria-hidden="true">
+          {numbered.map((s, i) => (
+            <li key={s} data-state={i < position ? "done" : i === position ? "now" : undefined} />
+          ))}
+        </ol>
+      )}
+
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!problem) start.mutate(undefined);
+          if (step !== "klaar") return problem ? undefined : next();
+          start.mutate(undefined, { onSuccess: () => navigate("/coach", { replace: true }) });
         }}
       >
-        <ProfileFields profile={profile} onChange={setProfile} withLevel />
+        {step === "welkom" && (
+          <>
+            <p className="lede">
+              Train op jouw ritme. Jij bepaalt de week en de tijd per blok; de Coach kiest de oefeningen en bouwt elke
+              week een stapje verder.
+            </p>
+            <ol className="wizard-points">
+              <li>
+                <strong>Jij bepaalt je week</strong>
+                <span>Per dag: kracht, mobiliteit, conditie of rust.</span>
+              </li>
+              <li>
+                <strong>Elk blok zijn eigen tijd</strong>
+                <span>Warming-up, skill, kracht. Jij zegt hoeveel minuten.</span>
+              </li>
+              <li>
+                <strong>De Coach leert van je</strong>
+                <span>Na elke training zeg je hoe zwaar het was. Daar bouwt de volgende week op.</span>
+              </li>
+            </ol>
+            <p className="hint">Instellen kost een paar minuten. Alles kun je later nog aanpassen.</p>
+          </>
+        )}
+
+        {step === "doel" && (
+          <>
+            <GoalField profile={profile} onChange={setProfile} />
+            <fieldset className="coach-q">
+              <legend>Waar sta je nu?</legend>
+              <div className="coach-options">
+                {previous && (
+                  <Option
+                    name="level"
+                    label="Verder waar ik ben"
+                    note="De Coach houdt vast wat je hebt opgebouwd"
+                    checked={carry}
+                    onChange={() => setCarry(true)}
+                  />
+                )}
+                {COACH_LEVELS.map((l) => (
+                  <Option
+                    key={l}
+                    name="level"
+                    checked={!carry && profile.level === l}
+                    onChange={() => {
+                      setCarry(false);
+                      setProfile({ ...profile, level: l });
+                    }}
+                    {...LEVEL_TEXT[l]}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
+
+        {step === "materiaal" && <EquipmentField profile={profile} onChange={setProfile} />}
+        {step === "week" && <RhythmField profile={profile} onChange={setProfile} />}
+        {step === "sessie" && (
+          <>
+            <TemplatesField profile={profile} onChange={setProfile} />
+            <SkillField profile={profile} onChange={setProfile} />
+          </>
+        )}
+        {step === "voorkeuren" && (
+          <>
+            <p className="lede">Niet verplicht. Sla dit over als je de Coach wilt laten kiezen.</p>
+            <FocusField profile={profile} onChange={setProfile} />
+            <ExercisePrefs profile={profile} onChange={setProfile} />
+          </>
+        )}
+        {step === "klaar" && <Summary profile={profile} replacing={replacing} />}
+
         {problem && <p className="hint">{problem}</p>}
         <ErrorNote error={start.error} />
-        <button className="btn btn-volt btn-block coach-submit" disabled={start.isPending || !!problem}>
-          <Icon name="spark" size={18} /> {start.isPending ? "Programma maken…" : "Maak mijn programma"}
-        </button>
+        <div className="wizard-foot">
+          {step === "klaar" ? (
+            <button className="btn btn-volt btn-block coach-submit" disabled={start.isPending}>
+              <Icon name="spark" size={18} /> {start.isPending ? "Programma maken…" : "Maak mijn programma"}
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-block coach-submit" disabled={!!problem}>
+              {step === "welkom" ? "Aan de slag" : "Volgende"}
+            </button>
+          )}
+          {step === "welkom" ? (
+            <Link className="btn btn-ghost btn-block" to="/programs">
+              Liever zelf een training bouwen
+            </Link>
+          ) : (
+            <button type="button" className="btn btn-ghost btn-block" onClick={back}>
+              {index === 0 ? "Annuleren" : "Terug"}
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );
 }
 
-function ProfileFields({
-  profile,
-  onChange,
-  withLevel,
-}: {
+/** Het laatste scherm: wat de Coach gaat maken. */
+function Summary({ profile, replacing }: { profile: CoachProfile; replacing: boolean }) {
+  const used = TEMPLATE_KEYS.filter((key) => profile.rhythm.some((s) => templateOf(s.kind) === key));
+  return (
+    <>
+      <p className="lede">
+        Zo ziet je week eruit. De Coach maakt hier {COACH_WEEKS} weken van en stelt elke week bij op hoe het ging.
+      </p>
+      <section className="coach-weekbox">
+        <WeekStrip
+          cells={WEEKDAYS.map((_, weekday) => profile.rhythm.filter((s) => s.weekday === weekday))}
+          label="Je weekritme"
+        />
+      </section>
+      <dl className="summary">
+        <div>
+          <dt>Doel</dt>
+          <dd>{GOAL_TEXT[profile.goal].label}</dd>
+        </div>
+        {used.map((key) => (
+          <div key={key}>
+            <dt>{TEMPLATE_TEXT[key].label}</dt>
+            <dd>
+              {templateTotal(profile, key)} min
+              <small>
+                {TEMPLATE_BLOCKS[key]
+                  .filter((type) => (profile.templates[key][type] ?? 0) > 0)
+                  .map((type) => `${BLOCK_LABEL[type].toLowerCase()} ${profile.templates[key][type]}`)
+                  .join(" · ")}
+              </small>
+            </dd>
+          </div>
+        ))}
+        {used.includes("strength") && (profile.templates.strength.skill ?? 0) > 0 && (
+          <div>
+            <dt>Skill</dt>
+            <dd>{SKILL_TEXT[profile.skill].label}</dd>
+          </div>
+        )}
+        {profile.focus.length > 0 && (
+          <div>
+            <dt>Extra aandacht</dt>
+            <dd>{profile.focus.map((p) => PATTERN_LABEL[p]).join(", ")}</dd>
+          </div>
+        )}
+        {(profile.favorites.length > 0 || profile.excluded.length > 0) && (
+          <div>
+            <dt>Oefeningen</dt>
+            <dd>
+              {[
+                profile.favorites.length && plural(profile.favorites.length, "favoriet", "favorieten"),
+                profile.excluded.length && `${profile.excluded.length} niet doen`,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {replacing && (
+        <p className="hint">
+          Je huidige programma van de Coach wordt vervangen en begint weer bij week 1. Wat je gelogd hebt blijft bewaard.
+        </p>
+      )}
+    </>
+  );
+}
+
+/* --- De vragen ------------------------------------------------------------ */
+
+interface FieldProps {
   profile: CoachProfile;
   onChange: (p: CoachProfile) => void;
-  withLevel?: boolean;
-}) {
+}
+
+function GoalField({ profile, onChange }: FieldProps) {
+  return (
+    <fieldset className="coach-q">
+      <legend>Wat is je doel?</legend>
+      <div className="coach-options">
+        {COACH_GOALS.map((g) => (
+          <Option
+            key={g}
+            name="goal"
+            checked={profile.goal === g}
+            onChange={() => onChange({ ...profile, goal: g })}
+            {...GOAL_TEXT[g]}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function EquipmentField({ profile, onChange }: FieldProps) {
   const has = (e: CoachEquipment) => profile.equipment.includes(e);
   const toggle = (e: CoachEquipment) => {
     if (!has(e)) return onChange({ ...profile, equipment: [...profile.equipment, e] });
@@ -130,105 +352,90 @@ function ProfileFields({
           : profile.rhythm,
     });
   };
+  return (
+    <fieldset className="coach-q">
+      <legend>Wat heb je bij de hand?</legend>
+      <label className="switch">
+        <input type="checkbox" checked={has("bar")} onChange={() => toggle("bar")} />
+        <span>
+          <strong>Pull-up-bar</strong>
+          <small>Voor pull-ups, hangen en knee raises</small>
+        </span>
+      </label>
+      <label className="switch">
+        <input type="checkbox" checked={has("barbell")} onChange={() => toggle("barbell")} />
+        <span>
+          <strong>Barbell met schijven</strong>
+          <small>Voor squat, deadlift, bench en press</small>
+        </span>
+      </label>
+      <p className="hint">Niets aangevinkt? Dan traint de Coach je met je eigen lichaamsgewicht.</p>
+    </fieldset>
+  );
+}
+
+function SkillField({ profile, onChange }: FieldProps) {
   const skillMinutes = profile.templates.strength.skill ?? 0;
-  const toggleFocus = (p: CoachPattern) =>
+  if (!profile.rhythm.some((s) => isStrength(s.kind))) return null;
+  return (
+    <fieldset className="coach-q">
+      <legend>Welke skill?</legend>
+      <div className="coach-options">
+        {COACH_SKILLS.map((k) => (
+          <Option
+            key={k}
+            name="skill"
+            checked={profile.skill === k}
+            onChange={() => onChange({ ...profile, skill: k })}
+            {...SKILL_TEXT[k]}
+          />
+        ))}
+      </div>
+      {skillMinutes === 0 && (
+        <p className="hint">Je krachttraining heeft nu geen skillblok. Geef het hierboven minuten om te oefenen.</p>
+      )}
+    </fieldset>
+  );
+}
+
+function FocusField({ profile, onChange }: FieldProps) {
+  const toggle = (p: CoachPattern) =>
     onChange({
       ...profile,
       focus: profile.focus.includes(p) ? profile.focus.filter((x) => x !== p) : [...profile.focus, p].slice(0, 2),
     });
+  return (
+    <fieldset className="coach-q">
+      <legend>Extra aandacht</legend>
+      <p className="hint">Kies er hooguit twee. Die krijgen een extra set en gaan voor als de tijd krap is.</p>
+      <div className="chips">
+        {COACH_PATTERNS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            className="chip"
+            aria-pressed={profile.focus.includes(p)}
+            disabled={!profile.focus.includes(p) && profile.focus.length >= 2}
+            onClick={() => toggle(p)}
+          >
+            {PATTERN_LABEL[p]}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
+/** Alle vragen onder elkaar, voor Instellingen. Het niveau hoort alleen bij de start. */
+function ProfileFields({ profile, onChange }: FieldProps) {
   return (
     <>
-      <fieldset className="coach-q">
-        <legend>Wat is je doel?</legend>
-        <div className="coach-options">
-          {COACH_GOALS.map((g) => (
-            <Option
-              key={g}
-              name="goal"
-              checked={profile.goal === g}
-              onChange={() => onChange({ ...profile, goal: g })}
-              {...GOAL_TEXT[g]}
-            />
-          ))}
-        </div>
-      </fieldset>
-
-      {withLevel && (
-        <fieldset className="coach-q">
-          <legend>Waar sta je nu?</legend>
-          <div className="coach-options">
-            {COACH_LEVELS.map((l) => (
-              <Option
-                key={l}
-                name="level"
-                checked={profile.level === l}
-                onChange={() => onChange({ ...profile, level: l })}
-                {...LEVEL_TEXT[l]}
-              />
-            ))}
-          </div>
-        </fieldset>
-      )}
-
-      <fieldset className="coach-q">
-        <legend>Wat heb je bij de hand?</legend>
-        <label className="switch">
-          <input type="checkbox" checked={has("bar")} onChange={() => toggle("bar")} />
-          <span>
-            <strong>Pull-up-bar</strong>
-            <small>Voor pull-ups, hangen en knee raises</small>
-          </span>
-        </label>
-        <label className="switch">
-          <input type="checkbox" checked={has("barbell")} onChange={() => toggle("barbell")} />
-          <span>
-            <strong>Barbell met schijven</strong>
-            <small>Voor squat, deadlift, bench en press</small>
-          </span>
-        </label>
-      </fieldset>
-
+      <GoalField profile={profile} onChange={onChange} />
+      <EquipmentField profile={profile} onChange={onChange} />
       <RhythmField profile={profile} onChange={onChange} />
       <TemplatesField profile={profile} onChange={onChange} />
-
-      <fieldset className="coach-q">
-        <legend>Welke skill?</legend>
-        <div className="coach-options">
-          {COACH_SKILLS.map((k) => (
-            <Option
-              key={k}
-              name="skill"
-              checked={profile.skill === k}
-              onChange={() => onChange({ ...profile, skill: k })}
-              {...SKILL_TEXT[k]}
-            />
-          ))}
-        </div>
-        {skillMinutes === 0 && (
-          <p className="hint">Je krachttraining heeft nu geen skillblok. Geef het hierboven minuten om te oefenen.</p>
-        )}
-      </fieldset>
-
-      <fieldset className="coach-q">
-        <legend>Extra aandacht</legend>
-        <p className="hint">Kies er hooguit twee. Die krijgen een extra set en gaan voor als de tijd krap is.</p>
-        <div className="chips">
-          {COACH_PATTERNS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              className="chip"
-              aria-pressed={profile.focus.includes(p)}
-              disabled={!profile.focus.includes(p) && profile.focus.length >= 2}
-              onClick={() => toggleFocus(p)}
-            >
-              {PATTERN_LABEL[p]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
+      <SkillField profile={profile} onChange={onChange} />
+      <FocusField profile={profile} onChange={onChange} />
       <ExercisePrefs profile={profile} onChange={onChange} />
     </>
   );
@@ -560,6 +767,9 @@ function Week({ plan }: { plan: CoachPlan }) {
             <button onClick={() => setEditing(true)}>
               <Icon name="edit" size={18} /> Instellingen aanpassen
             </button>
+            <button onClick={() => navigate("/coach?nieuw")}>
+              <Icon name="spark" size={18} /> Opnieuw beginnen
+            </button>
             <button className="danger" onClick={() => setStopping(true)}>
               <Icon name="stop" size={18} /> Coach stoppen
             </button>
@@ -631,6 +841,13 @@ function Week({ plan }: { plan: CoachPlan }) {
         </button>
         <ErrorNote error={next.error} />
       </section>
+
+      <p className="coach-restart">
+        Past dit programma niet meer?{" "}
+        <Link className="link" to="/coach?nieuw">
+          Begin opnieuw
+        </Link>
+      </p>
 
       {editing && <EditSettings plan={plan} onClose={() => setEditing(false)} />}
       {closing && (
@@ -911,11 +1128,7 @@ function EditSettings({ plan, onClose }: { plan: CoachPlan; onClose: () => void 
 function Done({ plan }: { plan: CoachPlan }) {
   const navigate = useNavigate();
   const again = useCoachMutation(() => api.startCoach({ ...plan.profile, carry: true }));
-  const close = useCoachMutation(async () => {
-    await api.stopCoach();
-    return null;
-  });
-  const busy = again.isPending || close.isPending;
+  const busy = again.isPending;
   return (
     <div className="page page-narrow">
       <PageHead title="Gedaan" kicker={`Coach · ${GOAL_TEXT[plan.profile.goal].label}`} back={() => navigate("/train")} />
@@ -930,13 +1143,13 @@ function Done({ plan }: { plan: CoachPlan }) {
         <button className="btn btn-volt btn-block" disabled={busy} onClick={() => again.mutate(undefined)}>
           <Icon name="spark" size={18} /> Nog {COACH_WEEKS} weken, verder waar ik ben
         </button>
-        <button className="btn btn-block" disabled={busy} onClick={() => close.mutate(undefined)}>
+        <Link className="btn btn-block" to="/coach?nieuw" aria-disabled={busy}>
           Opnieuw instellen
-        </button>
+        </Link>
         <Link className="btn btn-ghost btn-block" to="/progress">
           Naar Voortgang
         </Link>
-        <ErrorNote error={again.error ?? close.error} />
+        <ErrorNote error={again.error} />
       </div>
     </div>
   );

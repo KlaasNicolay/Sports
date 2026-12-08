@@ -63,6 +63,7 @@ Let op bij het gratis Workers-abonnement: dat staat 10 ms rekentijd per aanvraag
 
 De Coach werkt met vaste regels, zonder taalmodel: dezelfde antwoorden geven hetzelfde programma, en het kost niets per gebruiker. De regels staan in `shared/coach.ts`, de API in `worker/src/routes/coach.ts`.
 
+- **Starten.** Een nieuw account komt na het aanmaken bij een welkomstscherm en loopt daarna in zes stappen door doel, materiaal, week, sessies en voorkeuren. Via "Opnieuw beginnen" (menu van de Coach, of `/coach?nieuw`) doe je dat nog eens: het lopende programma wordt vervangen en begint bij week 1, naar keuze op het niveau dat je had opgebouwd.
 - **Jouw week.** Per weekdag kies je wat je doet: kracht met barbell, kracht met bodyweight, mobiliteit, conditie of rust. Barbell- en bodyweightdagen vullen elkaar aan: wat de ene dag de nadruk krijgt, komt de andere dag als tweede.
 - **Tijdblokken.** Elke soort sessie heeft een eigen opbouw in minuten per blok, in stappen van vijf (standaard 5 warming-up, 15 skill, 25 kracht; mobiliteit en conditie 5 + 20). De Coach vult een blok tot de tijd op is.
 - **Warming-up als flow.** Geen vaste oefeningen met sets, maar een handvol bewegingen van 45 seconden om vrij doorheen te bewegen: yoga-achtig (cat-cow, downward dog, world's greatest stretch) en animal movement (bear crawl, crab walk, ape walk, lizard crawl). Afvinken hoeft niet.
