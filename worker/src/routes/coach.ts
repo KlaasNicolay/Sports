@@ -1,31 +1,39 @@
 import { Hono } from "hono";
 import {
+  BLOCK_MAX_MINUTES,
   COACH_WEEKS,
   GOAL_LABEL,
   LIFTS,
+  TEMPLATE_BLOCKS,
   advance,
   buildDay,
   initialState,
+  kindFromFocus,
+  normalizeProfile,
   phaseLabel,
-  splitFor,
   type CoachDayMeta,
   type CoachState,
   type DayResult,
 } from "../../../shared/coach";
 import {
-  COACH_DAYS,
   COACH_EQUIPMENT,
   COACH_GOALS,
+  COACH_KINDS,
   COACH_LEVELS,
-  COACH_MINUTES,
+  COACH_PATTERNS,
   COACH_RATINGS,
+  COACH_SKILLS,
   type CoachDay,
   type CoachDayOptions,
   type CoachEquipment,
   type CoachFocus,
+  type CoachKind,
   type CoachPlan,
   type CoachProfile,
   type CoachRating,
+  type CoachSlot,
+  type CoachTemplate,
+  type CoachTemplates,
 } from "../../../shared/types";
 import { requireUser } from "../auth";
 import { E1RM_SQL } from "../sessions";
@@ -52,6 +60,9 @@ interface DayRow {
   id: string;
   week: number;
   day_index: number;
+  /** 0 = maandag … 6 = zondag; leeg bij dagen van vóór het weekritme. */
+  weekday: number | null;
+  kind: CoachKind | null;
   focus: CoachFocus;
   workout_id: string;
   name: string;
@@ -65,32 +76,92 @@ interface DayRow {
 
 const NO_OPTIONS: CoachDayOptions = { shorter: false, noEquipment: false, avoid: [] };
 
-function oneOfNumber<T extends number>(v: unknown, allowed: readonly T[], field: string): T {
-  if (typeof v !== "number" || !allowed.includes(v as T)) throw bad(`Ongeldige waarde voor ${field}`);
-  return v as T;
-}
-
 function parseEquipment(v: unknown): CoachEquipment[] {
   if (!Array.isArray(v)) throw bad("Ongeldige waarde voor materiaal");
   const chosen = v.map((e) => oneOf(e, COACH_EQUIPMENT, "materiaal"));
   return COACH_EQUIPMENT.filter((e) => chosen.includes(e));
 }
 
+/** Het weekritme: één tot zeven dagen, hooguit één sessie per dag. */
+function parseRhythm(v: unknown): CoachSlot[] {
+  if (!Array.isArray(v) || v.length < 1 || v.length > 7) throw bad("Kies één tot zeven trainingsdagen");
+  const slots = v.map((raw): CoachSlot => {
+    const slot = (raw ?? {}) as Record<string, unknown>;
+    const weekday = slot.weekday;
+    if (typeof weekday !== "number" || !Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
+      throw bad("Ongeldige waarde voor dag");
+    }
+    return { weekday, kind: oneOf(slot.kind, COACH_KINDS, "soort sessie") };
+  });
+  if (new Set(slots.map((s) => s.weekday)).size !== slots.length) throw bad("Kies hooguit één sessie per dag");
+  return slots.sort((a, b) => a.weekday - b.weekday);
+}
+
+/** Minuten per blok, in stappen van vijf. */
+function parseTemplates(v: unknown): CoachTemplates {
+  const raw = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const one = (key: keyof CoachTemplates): CoachTemplate => {
+    const given = (raw[key] && typeof raw[key] === "object" ? raw[key] : {}) as Record<string, unknown>;
+    const out: CoachTemplate = {};
+    for (const type of TEMPLATE_BLOCKS[key]) {
+      const minutes = given[type] ?? 0;
+      if (typeof minutes !== "number" || minutes % 5 !== 0 || minutes < 0 || minutes > BLOCK_MAX_MINUTES[type]) {
+        throw bad("Ongeldige waarde voor de sessie-opbouw");
+      }
+      out[type] = minutes;
+    }
+    if (Object.values(out).reduce((a, b) => a + (b ?? 0), 0) < 10) throw bad("Een sessie duurt minstens 10 minuten");
+    return out;
+  };
+  return { strength: one("strength"), mobility: one("mobility"), conditioning: one("conditioning") };
+}
+
+function parseIds(v: unknown, field: string): string[] {
+  if (!Array.isArray(v) || v.length > 80 || !v.every(isId)) throw bad(`Ongeldige waarde voor ${field}`);
+  return [...new Set(v)];
+}
+
 /** Leest een profiel; ontbrekende velden komen uit `base` (bij het aanpassen van een lopend plan). */
 function parseProfile(data: Record<string, unknown>, base?: CoachProfile): CoachProfile {
-  const pick = <T>(key: keyof CoachProfile, parse: (v: unknown) => T): T => {
-    if (data[key] === undefined && base) return base[key] as T;
-    return parse(data[key]);
+  const pick = <K extends keyof CoachProfile>(key: K, parse: (v: unknown) => CoachProfile[K], fallback?: CoachProfile[K]) => {
+    if (data[key] !== undefined) return parse(data[key]);
+    if (base) return base[key];
+    if (fallback !== undefined) return fallback;
+    return parse(undefined);
   };
-  return {
+  const profile: CoachProfile = {
     goal: pick("goal", (v) => oneOf(v, COACH_GOALS, "doel")),
     // Het niveau telt alleen bij de start; daarna volgt de Coach wat je doet.
     level: base ? base.level : oneOf(data.level, COACH_LEVELS, "niveau"),
-    daysPerWeek: pick("daysPerWeek", (v) => oneOfNumber(v, COACH_DAYS, "dagen per week")),
-    minutes: pick("minutes", (v) => oneOfNumber(v, COACH_MINUTES, "tijd per training")),
     equipment: pick("equipment", parseEquipment),
+    rhythm: pick("rhythm", parseRhythm),
+    templates: pick("templates", parseTemplates),
+    skill: pick("skill", (v) => oneOf(v, COACH_SKILLS, "skill"), "auto"),
+    focus: pick(
+      "focus",
+      (v) => {
+        if (!Array.isArray(v) || v.length > 2) throw bad("Kies hooguit twee gebieden voor extra aandacht");
+        return [...new Set(v.map((p) => oneOf(p, COACH_PATTERNS, "extra aandacht")))];
+      },
+      [],
+    ),
+    favorites: pick("favorites", (v) => parseIds(v, "favorieten"), []),
+    excluded: pick("excluded", (v) => parseIds(v, "uitgesloten oefeningen"), []),
   };
+  if (profile.rhythm.some((s) => s.kind === "barbell") && !profile.equipment.includes("barbell")) {
+    throw bad("Voor een barbell-dag heb je een barbell nodig; vink die aan bij materiaal");
+  }
+  // Wat je niet wilt doen kan geen favoriet zijn.
+  profile.favorites = profile.favorites.filter((id) => !profile.excluded.includes(id));
+  return profile;
 }
+
+const profileOf = (plan: Pick<PlanRow, "profile">) => normalizeProfile(JSON.parse(plan.profile));
+const optionsOf = (row: Pick<DayRow, "options">): CoachDayOptions => ({
+  ...NO_OPTIONS,
+  ...(JSON.parse(row.options) as Partial<CoachDayOptions>),
+});
+const kindOf = (row: DayRow, profile: CoachProfile): CoachKind => row.kind ?? kindFromFocus(row.focus, profile.equipment);
 
 async function latestPlan(db: D1Database, userId: string): Promise<PlanRow | null> {
   const row = await db
@@ -109,7 +180,7 @@ async function activePlan(db: D1Database, userId: string): Promise<PlanRow> {
 async function weekDays(db: D1Database, plan: PlanRow): Promise<DayRow[]> {
   const { results } = await db
     .prepare(
-      `SELECT d.id, d.week, d.day_index, d.focus, d.workout_id, d.name, d.meta, d.options, d.session_id, d.rating,
+      `SELECT d.id, d.week, d.day_index, d.weekday, d.kind, d.focus, d.workout_id, d.name, d.meta, d.options, d.session_id, d.rating,
               EXISTS (SELECT 1 FROM workouts w WHERE w.id = d.workout_id) AS has_workout
          FROM coach_days d WHERE d.plan_id = ? AND d.week = ? ORDER BY d.day_index`,
     )
@@ -141,13 +212,16 @@ interface DaySlot {
   /** Bestaande dag die opnieuw wordt samengesteld, of null voor een nieuwe. */
   row: DayRow | null;
   dayIndex: number;
+  /** De plek van deze dag in `weekKinds`. */
+  position: number;
+  weekday: number;
   options: CoachDayOptions;
 }
 
 /**
- * Stelt dagen samen en geeft de statements om ze op te slaan. `weekFocus` is
- * de focus van alle dagen van de week, in volgorde; `position` de plek van
- * deze dag daarin.
+ * Stelt dagen samen en geeft de statements om ze op te slaan. `weekKinds` is
+ * het soort sessie van alle dagen van de week, in vaste volgorde (die van
+ * `day_index`); verschuiven binnen de week verandert die volgorde niet.
  */
 function dayStatements(
   db: D1Database,
@@ -155,13 +229,13 @@ function dayStatements(
   profile: CoachProfile,
   state: CoachState,
   week: number,
-  weekFocus: CoachFocus[],
-  slots: (DaySlot & { position: number })[],
+  weekKinds: CoachKind[],
+  slots: DaySlot[],
 ): D1PreparedStatement[] {
   const ts = now();
   const statements: D1PreparedStatement[] = [];
   for (const slot of slots) {
-    const built = buildDay({ profile, state, week, dayIndex: slot.position, weekFocus, options: slot.options });
+    const built = buildDay({ profile, state, week, dayIndex: slot.position, weekKinds, options: slot.options });
     const workoutId = slot.row?.workout_id ?? newId();
     const blocks = JSON.stringify(built.blocks);
     statements.push(
@@ -177,19 +251,22 @@ function dayStatements(
     if (slot.row) {
       statements.push(
         db
-          .prepare(`UPDATE coach_days SET focus = ?, name = ?, meta = ?, options = ? WHERE id = ?`)
-          .bind(built.focus, built.name, JSON.stringify(built.meta), JSON.stringify(slot.options), slot.row.id),
+          .prepare(`UPDATE coach_days SET focus = ?, kind = ?, weekday = ?, name = ?, meta = ?, options = ? WHERE id = ?`)
+          .bind(
+            built.focus, built.kind, slot.weekday, built.name,
+            JSON.stringify(built.meta), JSON.stringify(slot.options), slot.row.id,
+          ),
       );
     } else {
       statements.push(
         db
           .prepare(
-            `INSERT INTO coach_days (id, plan_id, user_id, week, day_index, focus, workout_id, name, meta, options)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO coach_days (id, plan_id, user_id, week, day_index, weekday, kind, focus, workout_id, name, meta, options)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .bind(
-            newId(), plan.id, plan.user_id, week, slot.dayIndex, built.focus, workoutId, built.name,
-            JSON.stringify(built.meta), JSON.stringify(slot.options),
+            newId(), plan.id, plan.user_id, week, slot.dayIndex, slot.weekday, built.kind, built.focus, workoutId,
+            built.name, JSON.stringify(built.meta), JSON.stringify(slot.options),
           ),
       );
     }
@@ -197,7 +274,7 @@ function dayStatements(
   return statements;
 }
 
-/** Een hele nieuwe week. */
+/** Een hele nieuwe week volgens het weekritme. */
 function newWeekStatements(
   db: D1Database,
   plan: Pick<PlanRow, "id" | "user_id" | "program_id">,
@@ -205,22 +282,43 @@ function newWeekStatements(
   state: CoachState,
   week: number,
 ): D1PreparedStatement[] {
-  const weekFocus = splitFor(profile);
-  const slots = weekFocus.map((_, i) => ({ row: null, dayIndex: i, position: i, options: NO_OPTIONS }));
-  return dayStatements(db, plan, profile, state, week, weekFocus, slots);
+  const slots = profile.rhythm.map((slot, i) => ({
+    row: null,
+    dayIndex: i,
+    position: i,
+    weekday: slot.weekday,
+    options: NO_OPTIONS,
+  }));
+  return dayStatements(db, plan, profile, state, week, profile.rhythm.map((s) => s.kind), slots);
 }
 
-function toDay(row: DayRow): CoachDay {
+/** De dag van de week waarop een dag gepland staat; oude dagen volgen het ritme. */
+const weekdayOf = (row: DayRow, index: number, profile: CoachProfile) =>
+  row.weekday ?? profile.rhythm[index]?.weekday ?? Math.min(index, 6);
+
+/** Een bestaande dag als slot om opnieuw samen te stellen. `days` staat op volgorde van `day_index`. */
+const slotOf = (row: DayRow, days: DayRow[], profile: CoachProfile, options = optionsOf(row)): DaySlot => ({
+  row,
+  dayIndex: row.day_index,
+  position: days.indexOf(row),
+  weekday: weekdayOf(row, days.indexOf(row), profile),
+  options,
+});
+
+function toDay(row: DayRow, index: number, profile: CoachProfile): CoachDay {
   const meta = JSON.parse(row.meta) as CoachDayMeta;
   return {
     id: row.id,
     dayIndex: row.day_index,
+    weekday: weekdayOf(row, index, profile),
+    kind: kindOf(row, profile),
     focus: row.focus,
     workoutId: row.workout_id,
     name: row.name,
     minutes: meta.minutes,
+    blocks: meta.blocks ?? [],
     test: meta.test,
-    options: { ...NO_OPTIONS, ...(JSON.parse(row.options) as Partial<CoachDayOptions>) },
+    options: optionsOf(row),
     sessionId: row.session_id,
     rating: row.rating,
   };
@@ -230,7 +328,7 @@ function toDay(row: DayRow): CoachDay {
 async function planResponse(db: D1Database, userId: string): Promise<CoachPlan | null> {
   const plan = await latestPlan(db, userId);
   if (!plan) return null;
-  const profile = JSON.parse(plan.profile) as CoachProfile;
+  const profile = profileOf(plan);
 
   let days: DayRow[] = [];
   if (plan.status === "active") {
@@ -244,15 +342,10 @@ async function planResponse(db: D1Database, userId: string): Promise<CoachPlan |
     // Een losse training die is weggegooid terwijl de dag nog open staat, zetten we terug.
     const missing = days.filter((d) => !d.has_workout && !d.session_id);
     if (missing.length) {
-      const weekFocus = days.map((d) => d.focus);
-      const slots = missing.map((row) => ({
-        row,
-        dayIndex: row.day_index,
-        position: days.indexOf(row),
-        options: { ...NO_OPTIONS, ...(JSON.parse(row.options) as Partial<CoachDayOptions>) },
-      }));
+      const weekKinds = days.map((d) => kindOf(d, profile));
+      const slots = missing.map((row) => slotOf(row, days, profile));
       await db.batch(
-        dayStatements(db, plan, profile, JSON.parse(plan.state) as CoachState, plan.week, weekFocus, slots),
+        dayStatements(db, plan, profile, JSON.parse(plan.state) as CoachState, plan.week, weekKinds, slots),
       );
       days = await weekDays(db, plan);
     }
@@ -270,7 +363,8 @@ async function planResponse(db: D1Database, userId: string): Promise<CoachPlan |
     weeks: plan.weeks,
     programId: plan.program_id ?? "",
     startedAt: plan.created_at,
-    days: days.map(toDay),
+    // Op volgorde van de week; `day_index` breekt gelijke dagen.
+    days: days.map((row, i) => toDay(row, i, profile)).sort((a, b) => a.weekday - b.weekday || a.dayIndex - b.dayIndex),
     sessionsDone: done?.n ?? 0,
   };
 }
@@ -339,39 +433,69 @@ coachRoutes.post("/coach", async (c) => {
   return c.json({ plan: await planResponse(db, me) }, 201);
 });
 
-/** Past doel, dagen, duur of materiaal aan. De open dagen van deze week worden opnieuw samengesteld. */
+/**
+ * Past het profiel aan: doel, materiaal, weekritme, sessie-opbouw of
+ * voorkeuren. De open dagen van deze week worden opnieuw samengesteld; wat je
+ * al gedaan hebt blijft staan.
+ */
 coachRoutes.patch("/coach", async (c) => {
   const db = c.env.DB;
   const me = c.get("user").id;
   const plan = await activePlan(db, me);
-  const profile = parseProfile(await body(c), JSON.parse(plan.profile) as CoachProfile);
+  const before = profileOf(plan);
+  const profile = parseProfile(await body(c), before);
   const state = JSON.parse(plan.state) as CoachState;
   const days = await weekDays(db, plan);
   const ts = now();
 
-  // Gedane dagen blijven staan; de rest vullen we aan tot het nieuwe aantal dagen.
-  const done = days.filter((d) => d.session_id);
+  const keep: { row: DayRow; weekday: number }[] = [];
+  const drop: DayRow[] = [];
+  const added: CoachSlot[] = [];
   const open = days.filter((d) => !d.session_id);
-  const split = splitFor(profile);
-  const keep = open.slice(0, Math.max(0, split.length - done.length));
-  const drop = open.slice(keep.length);
-  const extra = Math.max(0, split.length - done.length - keep.length);
+  if (JSON.stringify(profile.rhythm) === JSON.stringify(before.rhythm)) {
+    // Zelfde ritme: de dagen blijven waar ze staan, ook als je ze deze week verschoven hebt.
+    for (const row of open) keep.push({ row, weekday: weekdayOf(row, days.indexOf(row), before) });
+  } else {
+    // Nieuw ritme: koppel elke dag aan een plek met dezelfde soort sessie, liefst op dezelfde dag.
+    const free = [...profile.rhythm];
+    const take = (row: DayRow): CoachSlot | undefined => {
+      const kind = kindOf(row, before);
+      const weekday = weekdayOf(row, days.indexOf(row), before);
+      let at = free.findIndex((s) => s.kind === kind && s.weekday === weekday);
+      if (at < 0) at = free.findIndex((s) => s.kind === kind);
+      return at < 0 ? undefined : free.splice(at, 1)[0];
+    };
+    for (const row of days.filter((d) => d.session_id)) take(row);
+    for (const row of open) {
+      const slot = take(row);
+      if (slot) keep.push({ row, weekday: slot.weekday });
+      else drop.push(row);
+    }
+    added.push(...free);
+  }
+
+  // De vaste volgorde van de week: wat blijft, gevolgd door de nieuwe dagen.
   let nextIndex = Math.max(-1, ...days.map((d) => d.day_index)) + 1;
-  const order: { row: DayRow | null; dayIndex: number }[] = [
-    ...done.map((row) => ({ row, dayIndex: row.day_index })),
-    ...keep.map((row) => ({ row, dayIndex: row.day_index })),
-    ...Array.from({ length: extra }, () => ({ row: null, dayIndex: nextIndex++ })),
-  ].sort((a, b) => a.dayIndex - b.dayIndex);
-  // Gedane dagen houden hun focus; open en nieuwe dagen krijgen die van het nieuwe weekschema.
-  const weekFocus = order.map((o, i) => (o.row?.session_id ? o.row.focus : split[Math.min(i, split.length - 1)]));
-  const slots = order
+  const order: { row: DayRow | null; dayIndex: number; kind: CoachKind; weekday: number }[] = [
+    ...days
+      .filter((d) => !drop.includes(d))
+      .map((row) => ({
+        row,
+        dayIndex: row.day_index,
+        kind: kindOf(row, before),
+        weekday: keep.find((k) => k.row === row)?.weekday ?? weekdayOf(row, days.indexOf(row), before),
+      })),
+    ...added.map((slot) => ({ row: null, dayIndex: nextIndex++, kind: slot.kind, weekday: slot.weekday })),
+  ];
+  const slots: DaySlot[] = order
     .map((o, position) => ({
       row: o.row,
       dayIndex: o.dayIndex,
       position,
-      options: o.row ? { ...NO_OPTIONS, ...(JSON.parse(o.row.options) as Partial<CoachDayOptions>) } : NO_OPTIONS,
+      weekday: o.weekday,
+      options: o.row ? optionsOf(o.row) : NO_OPTIONS,
     }))
-    .filter((s) => !s.row?.session_id);
+    .filter((slot) => !slot.row?.session_id);
 
   const statements: D1PreparedStatement[] = [
     db.prepare(`UPDATE coach_plans SET profile = ?, updated_at = ? WHERE id = ?`).bind(JSON.stringify(profile), ts, plan.id),
@@ -383,7 +507,7 @@ coachRoutes.patch("/coach", async (c) => {
       db.prepare(`DELETE FROM coach_days WHERE id = ?`).bind(row.id),
     );
   }
-  statements.push(...dayStatements(db, plan, profile, state, plan.week, weekFocus, slots));
+  statements.push(...dayStatements(db, plan, profile, state, plan.week, order.map((o) => o.kind), slots));
   await db.batch(statements);
   return c.json({ plan: await planResponse(db, me) });
 });
@@ -420,7 +544,7 @@ coachRoutes.post("/coach/days/:id/adapt", async (c) => {
   if (row.session_id) throw bad("Deze training is al gedaan");
   const data = await body(c);
 
-  const options: CoachDayOptions = { ...NO_OPTIONS, ...(JSON.parse(row.options) as Partial<CoachDayOptions>) };
+  const options = optionsOf(row);
   if (data.reset === true) Object.assign(options, NO_OPTIONS);
   if (typeof data.shorter === "boolean") options.shorter = data.shorter;
   if (typeof data.noEquipment === "boolean") options.noEquipment = data.noEquipment;
@@ -429,13 +553,27 @@ coachRoutes.post("/coach/days/:id/adapt", async (c) => {
     options.avoid = [...new Set([...options.avoid, data.swap])].slice(-30);
   }
 
-  const slot = { row, dayIndex: row.day_index, position: days.indexOf(row), options };
+  const profile = profileOf(plan);
   await db.batch(
     dayStatements(
-      db, plan, JSON.parse(plan.profile) as CoachProfile, JSON.parse(plan.state) as CoachState,
-      plan.week, days.map((d) => d.focus), [slot],
+      db, plan, profile, JSON.parse(plan.state) as CoachState, plan.week,
+      days.map((d) => kindOf(d, profile)), [slotOf(row, days, profile, options)],
     ),
   );
+  return c.json({ plan: await planResponse(db, me) });
+});
+
+/** Verschuift een open training naar een andere dag van deze week. Je ritme blijft zoals het is. */
+coachRoutes.post("/coach/days/:id/move", async (c) => {
+  const db = c.env.DB;
+  const me = c.get("user").id;
+  const { row } = await openDay(db, me, reqId(c.req.param("id"), "id"));
+  if (row.session_id) throw bad("Deze training is al gedaan");
+  const weekday = (await body(c)).weekday;
+  if (typeof weekday !== "number" || !Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
+    throw bad("Ongeldige waarde voor dag");
+  }
+  await db.prepare(`UPDATE coach_days SET weekday = ? WHERE id = ?`).bind(weekday, row.id).run();
   return c.json({ plan: await planResponse(db, me) });
 });
 
@@ -450,7 +588,7 @@ coachRoutes.post("/coach/next", async (c) => {
   // De app stuurt mee welke week hij afsluit, zodat twee keer tikken geen week overslaat.
   if ((await body(c)).week !== plan.week) throw new HttpError(409, "Deze week is al afgesloten");
 
-  const profile = JSON.parse(plan.profile) as CoachProfile;
+  const profile = profileOf(plan);
   const done = (await weekDays(db, plan)).filter((d) => d.session_id);
   const logged = new Map<string, DayResult["logged"]>();
   for (const part of chunk(done.map((d) => d.session_id as string), 90)) {

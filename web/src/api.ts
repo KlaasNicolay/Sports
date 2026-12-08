@@ -126,6 +126,8 @@ export const api = {
   coachNext: (week: number) => call<{ plan: CoachPlan }>("POST", "/coach/next", { week }).then((r) => r.plan),
   rateCoachDay: (id: string, rating: CoachRating) =>
     call<{ plan: CoachPlan }>("POST", `/coach/days/${id}/rating`, { rating }).then((r) => r.plan),
+  moveCoachDay: (id: string, weekday: number) =>
+    call<{ plan: CoachPlan }>("POST", `/coach/days/${id}/move`, { weekday }).then((r) => r.plan),
   adaptCoachDay: (id: string, input: { shorter?: boolean; noEquipment?: boolean; swap?: string; reset?: boolean }) =>
     call<{ plan: CoachPlan }>("POST", `/coach/days/${id}/adapt`, input).then((r) => r.plan),
 };

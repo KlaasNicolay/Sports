@@ -1,15 +1,15 @@
 // Types die de Worker (API) en de webapp delen. De Swift-modellen in
 // apple/OpbouwKit volgen dezelfde vorm.
 
-export type Category = "gymnastics" | "bodyweight" | "barbell" | "other";
+export type Category = "gymnastics" | "bodyweight" | "barbell" | "mobility" | "other";
 export type Measure = "weight_reps" | "reps" | "time";
-export type BlockType = "warmup" | "skill" | "strength" | "finisher";
+export type BlockType = "warmup" | "skill" | "strength" | "finisher" | "mobility" | "conditioning";
 export type Visibility = "private" | "followers";
 export type Source = "web" | "ios" | "watch";
 
-export const CATEGORIES: Category[] = ["gymnastics", "bodyweight", "barbell", "other"];
+export const CATEGORIES: Category[] = ["gymnastics", "bodyweight", "barbell", "mobility", "other"];
 export const MEASURES: Measure[] = ["weight_reps", "reps", "time"];
-export const BLOCK_TYPES: BlockType[] = ["warmup", "skill", "strength", "finisher"];
+export const BLOCK_TYPES: BlockType[] = ["warmup", "skill", "strength", "finisher", "mobility", "conditioning"];
 
 export interface User {
   id: string;
@@ -48,6 +48,8 @@ export interface WorkoutItem {
 export interface Block {
   id: string;
   type: BlockType;
+  /** Tijdblok: hoeveel minuten je voor dit blok uittrekt. Leeg = geen tijdslimiet. */
+  minutes?: number | null;
   note?: string;
   items: WorkoutItem[];
 }
@@ -227,23 +229,55 @@ export type CoachGoal = "strength" | "general" | "condition";
 export type CoachLevel = "beginner" | "intermediate" | "advanced";
 /** Materiaal dat je hebt: een pull-up-bar en/of een barbell met gewichten. */
 export type CoachEquipment = "bar" | "barbell";
+/** Het soort sessie op een dag in je weekritme. */
+export type CoachKind = "barbell" | "bodyweight" | "mobility" | "conditioning";
+/** Welk deel van het lichaam een krachtsessie traint. `conditioning` komt alleen nog in oude plannen voor. */
 export type CoachFocus = "full" | "upper" | "lower" | "conditioning";
+/** De skill waar je in het skillblok aan werkt; bij `auto` kiest de Coach. */
+export type CoachSkill = "auto" | "handstand" | "lsit";
+/** Bewegingspatronen; ook te kiezen als "extra aandacht". */
+export type CoachPattern = "push" | "pull" | "legs" | "hinge" | "core";
 export type CoachRating = "easy" | "good" | "hard";
 
 export const COACH_GOALS: CoachGoal[] = ["strength", "general", "condition"];
 export const COACH_LEVELS: CoachLevel[] = ["beginner", "intermediate", "advanced"];
 export const COACH_EQUIPMENT: CoachEquipment[] = ["bar", "barbell"];
-export const COACH_DAYS = [2, 3, 4, 5] as const;
-export const COACH_MINUTES = [20, 30, 45, 60] as const;
+export const COACH_KINDS: CoachKind[] = ["barbell", "bodyweight", "mobility", "conditioning"];
+export const COACH_SKILLS: CoachSkill[] = ["handstand", "lsit", "auto"];
+export const COACH_PATTERNS: CoachPattern[] = ["push", "pull", "legs", "hinge", "core"];
 export const COACH_RATINGS: CoachRating[] = ["easy", "good", "hard"];
 
-/** Wat je de Coach bij de start vertelt. */
+/** Eén vaste trainingsdag in de week. `weekday`: 0 = maandag … 6 = zondag. */
+export interface CoachSlot {
+  weekday: number;
+  kind: CoachKind;
+}
+
+/** Minuten per blok; 0 betekent dat het blok niet in de sessie zit. */
+export type CoachTemplate = Partial<Record<BlockType, number>>;
+
+/** De sessie-opbouw per soort sessie. Barbell en bodyweight delen de opbouw van een krachtsessie. */
+export interface CoachTemplates {
+  strength: CoachTemplate;
+  mobility: CoachTemplate;
+  conditioning: CoachTemplate;
+}
+
+/** Wat je de Coach vertelt: wie je bent, je weekritme, je sessie-opbouw en je voorkeuren. */
 export interface CoachProfile {
   goal: CoachGoal;
   level: CoachLevel;
-  daysPerWeek: (typeof COACH_DAYS)[number];
-  minutes: (typeof COACH_MINUTES)[number];
   equipment: CoachEquipment[];
+  /** Je weekritme, gesorteerd op dag; hooguit één sessie per dag. */
+  rhythm: CoachSlot[];
+  templates: CoachTemplates;
+  skill: CoachSkill;
+  /** Patronen die extra aandacht krijgen (hooguit twee). */
+  focus: CoachPattern[];
+  /** Oefeningen die je graag doet; de Coach kiest ze waar dat kan. */
+  favorites: string[];
+  /** Oefeningen die je niet wilt of kunt doen; de Coach slaat ze altijd over. */
+  excluded: string[];
 }
 
 /** Aanpassingen voor één dag ("Sessie aanpassen"). */
@@ -257,12 +291,17 @@ export interface CoachDayOptions {
 export interface CoachDay {
   id: string;
   dayIndex: number;
+  /** De dag waarop deze sessie gepland staat: 0 = maandag … 6 = zondag. Te verschuiven binnen de week. */
+  weekday: number;
+  kind: CoachKind;
   focus: CoachFocus;
   /** De training in het Coach-programma; staat ook gewoon bij Programma's. */
   workoutId: string;
   name: string;
-  /** Geschatte duur in minuten. */
+  /** Geplande duur in minuten: de som van de tijdblokken. */
   minutes: number;
+  /** De tijdblokken van deze sessie, in volgorde. */
+  blocks: { type: BlockType; minutes: number }[];
   /** true in de testweek */
   test: boolean;
   options: CoachDayOptions;
@@ -279,7 +318,7 @@ export interface CoachPlan {
   weeks: number;
   programId: string;
   startedAt: string;
-  /** De dagen van de huidige week. */
+  /** De dagen van de huidige week, op volgorde van de week. */
   days: CoachDay[];
   /** Aantal trainingen dat je in dit programma hebt gedaan. */
   sessionsDone: number;

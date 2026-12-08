@@ -70,6 +70,14 @@ const gymnastics: Seed[] = [
   ["gy-dead-hang", "Dead Hang", t],
   ["gy-scapular-pull-up", "Scapular Pull-up", r],
   ["gy-negative-pull-up", "Negative Pull-up", r],
+  ["gy-pike-handstand-hold", "Pike Handstand Hold", t],
+  ["gy-chest-to-wall-handstand", "Chest-to-wall Handstand Hold", t],
+  ["gy-wall-handstand-shoulder-tap", "Wall Handstand Shoulder Tap", r],
+  ["gy-handstand-kick-up", "Handstand Kick-up", r],
+  ["gy-freestanding-handstand", "Freestanding Handstand Hold", t],
+  ["gy-tuck-sit", "Tuck Sit Hold", t],
+  ["gy-one-leg-l-sit", "One-leg L-sit", t],
+  ["gy-seated-leg-lift", "Seated Leg Lift", r],
 ];
 
 const bodyweight: Seed[] = [
@@ -127,8 +135,37 @@ const bodyweight: Seed[] = [
   ["bw-arm-circle", "Arm Circles", t],
 ];
 
+// Animal movements, kruipen en yoga-achtige bewegingen: voor de warming-up-flow en mobiliteit.
+const mobility: Seed[] = [
+  ["mo-crab-walk", "Crab Walk", t],
+  ["mo-ape-walk", "Ape Walk", t],
+  ["mo-frog-jump", "Frog Jump", t],
+  ["mo-lizard-crawl", "Lizard Crawl", t],
+  ["mo-duck-walk", "Duck Walk", t],
+  ["mo-thoracic-bridge", "Thoracic Bridge", t],
+  ["mo-cat-cow", "Cat-Cow", t],
+  ["mo-downward-dog", "Downward Dog", t],
+  ["mo-cobra", "Cobra", t],
+  ["mo-childs-pose", "Child's Pose", t],
+  ["mo-sun-salutation", "Sun Salutation", t],
+  ["mo-worlds-greatest-stretch", "World's Greatest Stretch", t],
+  ["mo-deep-squat-hold", "Deep Squat Hold", t],
+  ["mo-90-90-hip-switch", "90/90 Hip Switch", t],
+  ["mo-thread-the-needle", "Thread the Needle", t],
+  ["mo-low-lunge", "Low Lunge", t],
+  ["mo-pigeon-pose", "Pigeon Pose", t],
+  ["mo-couch-stretch", "Couch Stretch", t],
+  ["mo-forward-fold", "Forward Fold", t],
+  ["mo-scorpion-stretch", "Scorpion Stretch", t],
+  ["mo-shoulder-cars", "Shoulder CARs", t],
+  ["mo-hip-cars", "Hip CARs", t],
+  ["mo-wrist-warm-up", "Wrist Warm-up", t],
+  ["mo-puppy-pose", "Puppy Pose", t],
+];
+
 export const BUILTIN_EXERCISES: { id: string; name: string; category: Category; measure: Measure }[] = [
   ...barbell.map(([id, name, measure]) => ({ id, name, measure, category: "barbell" as const })),
   ...gymnastics.map(([id, name, measure]) => ({ id, name, measure, category: "gymnastics" as const })),
   ...bodyweight.map(([id, name, measure]) => ({ id, name, measure, category: "bodyweight" as const })),
+  ...mobility.map(([id, name, measure]) => ({ id, name, measure, category: "mobility" as const })),
 ];

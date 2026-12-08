@@ -5,12 +5,15 @@ export const BLOCK_LABEL: Record<BlockType, string> = {
   skill: "Skill",
   strength: "Kracht",
   finisher: "Finisher",
+  mobility: "Mobiliteit",
+  conditioning: "Conditie",
 };
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   gymnastics: "Gymnastics",
   bodyweight: "Bodyweight",
   barbell: "Barbell",
+  mobility: "Mobiliteit",
   other: "Overig",
 };
 

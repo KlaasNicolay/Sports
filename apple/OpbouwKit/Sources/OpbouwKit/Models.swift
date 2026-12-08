@@ -5,7 +5,7 @@ import Foundation
 // mislukken, maar valt terug op een veilige standaard.
 
 public enum ExerciseCategory: String, Codable, Sendable {
-    case gymnastics, bodyweight, barbell, other
+    case gymnastics, bodyweight, barbell, mobility, other
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -25,7 +25,7 @@ public enum Measure: String, Codable, Sendable {
 }
 
 public enum BlockType: String, Codable, CaseIterable, Sendable {
-    case warmup, skill, strength, finisher
+    case warmup, skill, strength, finisher, mobility, conditioning
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -38,6 +38,8 @@ public enum BlockType: String, Codable, CaseIterable, Sendable {
         case .skill: return "Skill"
         case .strength: return "Kracht"
         case .finisher: return "Finisher"
+        case .mobility: return "Mobiliteit"
+        case .conditioning: return "Conditie"
         }
     }
 }
@@ -114,12 +116,15 @@ public struct Block: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public var type: BlockType
     public var note: String?
+    /// Hoeveel minuten het blok krijgt; nil als er geen tijd is afgesproken.
+    public var minutes: Int?
     public var items: [WorkoutItem]
 
-    public init(id: String, type: BlockType, note: String? = nil, items: [WorkoutItem]) {
+    public init(id: String, type: BlockType, note: String? = nil, minutes: Int? = nil, items: [WorkoutItem]) {
         self.id = id
         self.type = type
         self.note = note
+        self.minutes = minutes
         self.items = items
     }
 }

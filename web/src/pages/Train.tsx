@@ -123,12 +123,28 @@ function Logger({ session, onChange }: { session: ActiveSession; onChange: (s: A
   const total = session.items.reduce((n, it) => n + it.sets.length, 0);
 
   // Groepeer opeenvolgende oefeningen uit hetzelfde blok onder één kop.
-  const groups: { type: BlockType; items: ActiveItem[] }[] = [];
+  const groups: { type: BlockType; note: string; minutes: number | null; items: ActiveItem[] }[] = [];
   for (const item of session.items) {
     const last = groups[groups.length - 1];
     if (last && last.type === item.blockType) last.items.push(item);
-    else groups.push({ type: item.blockType, items: [item] });
+    else {
+      groups.push({ type: item.blockType, note: item.blockNote ?? "", minutes: item.blockMinutes ?? null, items: [item] });
+    }
   }
+
+  // De klok van een tijdblok. De logger tekent elke seconde opnieuw, dus de resterende tijd loopt vanzelf mee.
+  const timer = session.blockTimer ?? null;
+  const remaining = timer ? Math.ceil((Date.parse(timer.endsAt) - Date.now()) / 1000) : 0;
+  const timeUp = timer !== null && remaining <= 0;
+  useEffect(() => {
+    if (timeUp) navigator.vibrate?.([200, 100, 200]);
+  }, [timeUp]);
+  const toggleTimer = (group: number, minutes: number) =>
+    onChange({
+      ...session,
+      blockTimer:
+        timer?.group === group ? null : { group, endsAt: new Date(Date.now() + minutes * 60_000).toISOString() },
+    });
 
   return (
     <div className="page logger">
@@ -152,6 +168,23 @@ function Logger({ session, onChange }: { session: ActiveSession; onChange: (s: A
         <section key={gi} className="block" data-block={group.type}>
           <header className="block-head">
             <h2>{BLOCK_LABEL[group.type]}</h2>
+            {group.minutes ? (
+              <button
+                className="block-time"
+                aria-pressed={timer?.group === gi}
+                aria-label={
+                  timer?.group === gi
+                    ? `Klok van ${BLOCK_LABEL[group.type]} stoppen`
+                    : `Klok van ${group.minutes} minuten starten voor ${BLOCK_LABEL[group.type]}`
+                }
+                data-up={timer?.group === gi && timeUp ? "" : undefined}
+                onClick={() => toggleTimer(gi, group.minutes ?? 0)}
+              >
+                <Icon name="clock" size={14} />
+                {timer?.group === gi ? (timeUp ? "Tijd!" : clock(remaining)) : `${group.minutes} min`}
+              </button>
+            ) : null}
+            {group.note && <p className="block-about">{group.note}</p>}
           </header>
           {group.items.map((item) => {
             const exercise = exercises.get(item.exerciseId);

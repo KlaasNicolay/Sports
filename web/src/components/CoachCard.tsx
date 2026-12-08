@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { FOCUS_LABEL, phaseLabel } from "../../../shared/coach";
+import { phaseLabel } from "../../../shared/coach";
 import { dayTitle, nextOpenDay, useCoach } from "../coach";
 import { Icon } from "./ui";
 
@@ -18,7 +18,7 @@ export function CoachCard() {
         <span>
           <span className="kicker">Coach</span>
           <strong>Laat een programma voor je maken</strong>
-          <small>Acht weken op maat, dat zich aanpast aan hoe het gaat</small>
+          <small>Jouw weekritme en tijdblokken; de Coach vult ze in</small>
         </span>
         <Icon name="spark" />
       </Link>
@@ -48,11 +48,9 @@ export function CoachCard() {
         </span>
         {day ? (
           <>
-            <strong>
-              {dayTitle(day)} · {FOCUS_LABEL[day.focus]}
-            </strong>
+            <strong>{dayTitle(day)}</strong>
             <small>
-              ± {day.minutes} min · {done} van {plan.days.length} gedaan
+              {day.minutes} min · {done} van {plan.days.length} gedaan
             </small>
           </>
         ) : (

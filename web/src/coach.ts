@@ -1,6 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { phaseLabel } from "../../shared/coach";
-import type { CoachDay, CoachGoal, CoachLevel, CoachPlan, CoachRating } from "../../shared/types";
+import { KIND_LABEL, WEEKDAYS, phaseLabel } from "../../shared/coach";
+import type {
+  BlockType,
+  CoachDay,
+  CoachGoal,
+  CoachKind,
+  CoachLevel,
+  CoachPlan,
+  CoachRating,
+  CoachSkill,
+  CoachTemplates,
+} from "../../shared/types";
 import { api } from "./api";
 
 export function useCoach() {
@@ -57,6 +67,57 @@ export const phaseNote = (week: number) => PHASE_NOTE[phaseLabel(week)] ?? "";
  */
 export const WEEK_LOAD = [45, 60, 75, 50, 80, 90, 100, 65];
 
-export const dayTitle = (day: CoachDay) => `Dag ${day.dayIndex + 1}`;
+/** Maandag is 0, net als in het weekritme. */
+export const todayWeekday = () => (new Date().getDay() + 6) % 7;
 
-export const nextOpenDay = (plan: CoachPlan) => plan.days.find((d) => !d.sessionId) ?? null;
+export const WEEKDAY_SHORT = WEEKDAYS.map((d) => d.slice(0, 2));
+
+/** "Vandaag" of de naam van de weekdag. */
+export const dayLabel = (day: CoachDay) => (day.weekday === todayWeekday() ? "Vandaag" : WEEKDAYS[day.weekday]);
+
+export const dayTitle = (day: CoachDay) => `${dayLabel(day)} · ${KIND_LABEL[day.kind]}`;
+
+/** Korte naam voor in de weekstrook, waar elke dag maar een smalle kolom heeft. */
+export const KIND_SHORT: Record<CoachKind, string> = {
+  barbell: "Barbell",
+  bodyweight: "Bodyweight",
+  mobility: "Mobiliteit",
+  conditioning: "Conditie",
+};
+
+/** De kleur van een soort sessie: die van het blok waar hij om draait. */
+export const KIND_BLOCK: Record<CoachKind, BlockType> = {
+  barbell: "strength",
+  bodyweight: "strength",
+  mobility: "mobility",
+  conditioning: "conditioning",
+};
+
+export const KIND_NOTE: Record<CoachKind, string> = {
+  barbell: "Squat, deadlift, bench en press, aangevuld met bodyweight",
+  bodyweight: "Kracht met je eigen lichaam: duwen, trekken, benen, romp",
+  mobility: "Rustige sessie voor heupen, rug en schouders",
+  conditioning: "Circuit op tempo, kort en pittig",
+};
+
+export const TEMPLATE_TEXT: Record<keyof CoachTemplates, { label: string; note: string }> = {
+  strength: { label: "Krachttraining", note: "Voor je barbell- en bodyweightdagen" },
+  mobility: { label: "Mobiliteit", note: "De rustige sessie" },
+  conditioning: { label: "Conditie", note: "De korte, pittige sessie" },
+};
+
+export const SKILL_TEXT: Record<CoachSkill, { label: string; note: string }> = {
+  handstand: { label: "Handstand", note: "Van pike hold via de muur naar vrijstaand" },
+  lsit: { label: "L-sit", note: "Van tuck sit naar gestrekte benen" },
+  auto: { label: "Coach kiest", note: "De volgende stap van je sterkste oefening, plus een hold" },
+};
+
+/**
+ * De training die nu aan de beurt is: die van vandaag, anders de eerstvolgende
+ * deze week, anders wat er nog openstaat.
+ */
+export function nextOpenDay(plan: CoachPlan): CoachDay | null {
+  const open = plan.days.filter((d) => !d.sessionId);
+  const today = todayWeekday();
+  return open.find((d) => d.weekday === today) ?? open.find((d) => d.weekday > today) ?? open[0] ?? null;
+}

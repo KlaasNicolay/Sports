@@ -1,4 +1,4 @@
-/* Opbouw — logboek op papier, met de vier blokken als kleurcode. */
+/* Opbouw — logboek op papier, met de blokken als kleurcode. */
 
 :root {
   color-scheme: light;
@@ -15,6 +15,7 @@
   --skill: #00a88a;
   --strength: #2a6fdb;
   --finisher: #d9456f;
+  --mobility: #8a63d2;
   --series: #2a6fdb;
   --shadow: 0 1px 0 rgb(22 24 29 / 0.04), 0 8px 24px -16px rgb(22 24 29 / 0.25);
 
@@ -38,6 +39,7 @@
     --skill: #00a888;
     --strength: #4a8ff0;
     --finisher: #e24d8b;
+    --mobility: #a583ec;
     --series: #4a8ff0;
     --shadow: 0 1px 0 rgb(0 0 0 / 0.3);
   }
@@ -762,8 +764,12 @@ small {
 [data-block="strength"] {
   --block: var(--strength);
 }
-[data-block="finisher"] {
+[data-block="finisher"],
+[data-block="conditioning"] {
   --block: var(--finisher);
+}
+[data-block="mobility"] {
+  --block: var(--mobility);
 }
 
 .chip-block {
@@ -2365,6 +2371,423 @@ a[aria-disabled="true"] {
 .coach-submit {
   min-height: 54px;
   margin-top: 6px;
+}
+
+/* De week als zeven kolommen: staande tegels in de kleur van hun blok. */
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  list-style: none;
+}
+
+.week-strip li > * {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border-radius: 10px;
+}
+
+.week-strip-day {
+  justify-self: center;
+  min-width: 30px;
+  padding: 2px 0;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.week-strip li[data-today] .week-strip-day {
+  background: var(--volt);
+  color: var(--volt-ink);
+}
+
+.week-tiles {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 3px;
+  height: 112px;
+}
+
+.week-tile {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  border-bottom: 5px solid var(--block);
+  background: color-mix(in srgb, var(--block) 16%, var(--surface));
+}
+
+.week-tile > span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.week-tile[data-rest] {
+  border: 1.5px dashed var(--line);
+  background: none;
+  color: var(--ink-2);
+}
+
+.week-tile[data-rest] > span {
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.week-tile[data-done] {
+  border-bottom-color: var(--ink);
+  background: var(--volt);
+  color: var(--volt-ink);
+}
+
+.week-strip button[aria-pressed="true"] .week-tile {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.week-strip button[aria-pressed="true"] .week-strip-day {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.rhythm-pick {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.rhythm-pick > strong {
+  font-family: var(--display);
+  font-size: 1.2rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.rhythm-sum {
+  font-size: 0.92rem;
+}
+
+.coach-weekbox {
+  padding: 14px 14px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.coach-weekbox .week-tiles {
+  height: 96px;
+}
+
+/* Tijdblokken */
+.block-bars-tall {
+  height: 14px;
+}
+
+.block-bars-tall li {
+  flex-basis: 0;
+  min-width: 6px;
+}
+
+.template {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.template header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.template header > span:first-child {
+  display: grid;
+}
+
+.template-total {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.template-total strong {
+  font-family: var(--display);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 0.9;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.template-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 44px 72px 44px;
+  align-items: center;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.stepper button {
+  height: 44px;
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.stepper button:disabled {
+  opacity: 0.3;
+}
+
+.stepper output {
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-blocks {
+  display: grid;
+  gap: 8px;
+}
+
+.block-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+}
+
+.block-legend li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.block-legend .block-tag {
+  color: var(--ink);
+}
+
+.coach-block-note {
+  margin-top: 6px;
+  font-size: 0.85rem;
+}
+
+.coach-day[data-today] {
+  box-shadow:
+    inset 0 0 0 2px var(--ink),
+    var(--shadow);
+}
+
+/* Favorieten en uitsluitingen */
+.prefs {
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.prefs details + details {
+  border-top: 1px solid var(--line);
+}
+
+.prefs summary {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 0 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.prefs summary::-webkit-details-marker {
+  display: none;
+}
+
+.prefs summary .muted {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.prefs details[open] summary .icon {
+  transform: rotate(180deg);
+}
+
+.prefs ul {
+  list-style: none;
+  padding: 0 6px 8px 14px;
+}
+
+.prefs li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  min-height: 46px;
+  border-top: 1px solid var(--line);
+}
+
+.prefs li[data-state="excluded"] > span {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+.prefs li[data-state="favorite"] > span {
+  font-weight: 700;
+}
+
+.prefs .icon-btn {
+  color: var(--ink-2);
+  opacity: 0.55;
+}
+
+.prefs .icon-btn[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.pref-fav[aria-pressed="true"] {
+  color: var(--finisher);
+}
+
+.pref-out[aria-pressed="true"] {
+  color: var(--danger);
+}
+
+/* Verplaatsen */
+.move-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.move-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.move-list button > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.move-list em {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--volt);
+  color: var(--volt-ink);
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.move-list small {
+  color: var(--ink-2);
+}
+
+.move-list button[aria-current] {
+  border-color: var(--ink);
+  background: var(--sunken);
+}
+
+/* Blokkop in de logger: de tijd die het blok krijgt en de uitleg, één keer. */
+.block-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--block) 16%, var(--surface));
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.block-time {
+  grid-area: tools;
+}
+
+.logger .block-head {
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "title tools" "note note";
+}
+
+.block-time[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.block-time[data-up] {
+  background: var(--volt);
+  color: var(--volt-ink);
+}
+
+.block-about {
+  grid-area: note;
+  padding-top: 4px;
+  font-size: 0.88rem;
+  color: var(--ink-2);
+}
+
+.block-minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+
+.block-minutes input {
+  width: 46px;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (min-width: 900px) {

@@ -75,6 +75,7 @@ function parseBlocks(v: unknown): { blocks: Block[]; exerciseIds: string[] } {
     return {
       id: isId(raw.id) ? raw.id : newId(),
       type: oneOf(raw.type, BLOCK_TYPES, "bloktype"),
+      minutes: optNum(raw.minutes, "Minuten", { min: 1, max: 180, integer: true }),
       note: optStr(raw.note, "Notitie", 300),
       items: items.map((it) => {
         if (!it || typeof it !== "object") throw bad("Ongeldige oefening");

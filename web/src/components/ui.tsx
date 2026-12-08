@@ -30,6 +30,8 @@ const ICONS = {
   edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
   stop: "M7 7h10v10H7z",
   swap: "M4 8h14l-3-3M20 16H6l3 3",
+  ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.600 5.600l12.800 12.800",
+  calendar: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4",
   spark: "M12 3l2.2 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z",
 } as const;
 

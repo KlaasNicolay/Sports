@@ -18,6 +18,8 @@ const DEFAULTS: Record<BlockType, { sets: number; reps: number; timeSec: number 
   skill: { sets: 4, reps: 3, timeSec: 20 },
   strength: { sets: 5, reps: 5, timeSec: 30 },
   finisher: { sets: 3, reps: 12, timeSec: 45 },
+  mobility: { sets: 2, reps: 8, timeSec: 60 },
+  conditioning: { sets: 3, reps: 12, timeSec: 45 },
 };
 
 export function defaultSet(type: BlockType, measure: Measure): SetValues {
@@ -70,6 +72,9 @@ export interface ActiveItem {
   exerciseId: string;
   blockType: BlockType;
   note?: string;
+  /** Uitleg en tijd van het blok waar de oefening uit komt; staan één keer boven het blok. */
+  blockNote?: string;
+  blockMinutes?: number | null;
   sets: ActiveSet[];
 }
 
@@ -80,6 +85,8 @@ export interface ActiveSession {
   name: string;
   startedAt: string;
   items: ActiveItem[];
+  /** De klok van een tijdblok: welk blok (op volgorde) en wanneer hij afloopt. */
+  blockTimer?: { group: number; endsAt: string } | null;
 }
 
 const ACTIVE_KEY = "opbouw.active";
@@ -109,7 +116,9 @@ export function startSession(workout: Workout | null): ActiveSession {
         id: uid(),
         exerciseId: it.exerciseId,
         blockType: b.type,
-        note: it.note || b.note || "",
+        note: it.note || "",
+        blockNote: b.note || "",
+        blockMinutes: b.minutes ?? null,
         sets: it.sets.map((s) => ({ ...s, done: false })),
       })),
     ),

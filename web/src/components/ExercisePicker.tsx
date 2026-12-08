@@ -22,6 +22,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "barbell", label: "Barbell" },
   { value: "gymnastics", label: "Gymnastics" },
   { value: "bodyweight", label: "Bodyweight" },
+  { value: "mobility", label: "Mobiliteit" },
   { value: "custom", label: "Eigen" },
 ];
 

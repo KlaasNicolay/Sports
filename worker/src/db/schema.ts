@@ -178,6 +178,14 @@ const MIGRATIONS: Migration[] = [
     `CREATE INDEX coach_days_workout ON coach_days(workout_id)`,
     `CREATE INDEX coach_days_session ON coach_days(session_id)`,
   ].map((sql) => ({ sql })),
+
+  // Weekritme: elke Coach-dag heeft een soort sessie en een dag van de week (0 = maandag).
+  [`ALTER TABLE coach_days ADD COLUMN weekday INTEGER`, `ALTER TABLE coach_days ADD COLUMN kind TEXT`].map((sql) => ({
+    sql,
+  })),
+
+  // Animal movements, yoga-achtige bewegingen en handstand-oefeningen.
+  seedExercises(),
 ];
 
 async function currentVersion(db: D1Database): Promise<number> {

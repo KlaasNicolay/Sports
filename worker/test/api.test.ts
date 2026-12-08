@@ -162,11 +162,11 @@ describe("inloggen", () => {
 });
 
 describe("programma bouwen", () => {
-  it("heeft ingebouwde oefeningen in drie categorieën en laat eigen oefeningen toe", async () => {
+  it("heeft ingebouwde oefeningen in vier categorieën en laat eigen oefeningen toe", async () => {
     const { call } = await register("bouwer");
     const { body } = await call("GET", "/exercises");
     const categories = new Set(body.exercises.map((e: { category: string }) => e.category));
-    expect(categories).toEqual(new Set(["gymnastics", "bodyweight", "barbell"]));
+    expect(categories).toEqual(new Set(["gymnastics", "bodyweight", "barbell", "mobility"]));
 
     const made = await call("POST", "/exercises", { name: "Sled Push", category: "other", measure: "time" });
     expect(made.status).toBe(201);
@@ -328,7 +328,21 @@ describe("vrienden", () => {
 });
 
 describe("coach", () => {
-  const profile = { goal: "general", level: "intermediate", daysPerWeek: 3, minutes: 30, equipment: ["bar"] };
+  const profile = {
+    goal: "general",
+    level: "intermediate",
+    equipment: ["bar"],
+    rhythm: [
+      { weekday: 0, kind: "bodyweight" },
+      { weekday: 2, kind: "conditioning" },
+      { weekday: 4, kind: "bodyweight" },
+    ],
+    templates: {
+      strength: { warmup: 5, skill: 10, strength: 15, finisher: 5 },
+      mobility: { warmup: 5, mobility: 20 },
+      conditioning: { warmup: 5, conditioning: 15 },
+    },
+  };
   type Call = ReturnType<typeof client>;
 
   const workoutsOf = async (call: Call) => (await call<{ workouts: Workout[] }>("GET", "/programs")).body.workouts;
@@ -352,24 +366,47 @@ describe("coach", () => {
       (await env.DB.prepare(`SELECT state FROM coach_plans WHERE id = ?`).bind(planId).first<{ state: string }>())!.state,
     ) as CoachState;
 
-  it("bouwt een programma uit de intake en past een dag aan", async () => {
+  it("bouwt een programma uit weekritme en tijdblokken, en past een dag aan", async () => {
     const { call } = await register("coachstart");
     expect((await call("GET", "/coach")).body.plan).toBeNull();
-    expect((await call("POST", "/coach", { ...profile, daysPerWeek: 9 })).status).toBe(400);
-    expect((await call("POST", "/coach", { ...profile, equipment: ["kettlebell"] })).status).toBe(400);
+    const fout = [
+      { ...profile, rhythm: [] },
+      { ...profile, rhythm: [{ weekday: 1, kind: "mobility" }, { weekday: 1, kind: "bodyweight" }] },
+      { ...profile, rhythm: [{ weekday: 0, kind: "barbell" }] },
+      { ...profile, rhythm: [{ weekday: 7, kind: "mobility" }] },
+      { ...profile, templates: { ...profile.templates, strength: { strength: 12 } } },
+      { ...profile, templates: { ...profile.templates, mobility: { warmup: 5 } } },
+      { ...profile, equipment: ["kettlebell"] },
+      { ...profile, focus: ["push", "pull", "legs"] },
+      { ...profile, skill: "salto" },
+    ];
+    for (const body of fout) expect((await call("POST", "/coach", body)).status, JSON.stringify(body)).toBe(400);
 
     const made = await call<{ plan: CoachPlan }>("POST", "/coach", profile);
     expect(made.status).toBe(201);
     const plan = made.body.plan;
     expect(plan).toMatchObject({ status: "active", week: 1, weeks: 8, sessionsDone: 0 });
-    expect(plan.days).toHaveLength(3);
+    expect(plan.profile).toMatchObject({ skill: "auto", focus: [], favorites: [], excluded: [] });
+    expect(plan.days.map((d) => [d.weekday, d.kind, d.minutes])).toEqual([
+      [0, "bodyweight", 35],
+      [2, "conditioning", 20],
+      [4, "bodyweight", 35],
+    ]);
+    expect(plan.days[0].blocks).toEqual([
+      { type: "warmup", minutes: 5 },
+      { type: "skill", minutes: 10 },
+      { type: "strength", minutes: 15 },
+      { type: "finisher", minutes: 5 },
+    ]);
 
-    // De trainingen zijn gewone trainingen in een eigen programma.
+    // De trainingen zijn gewone trainingen in een eigen programma, met tijdblokken.
     const list = await call<{ programs: { id: string; name: string }[]; workouts: Workout[] }>("GET", "/programs");
     expect(list.body.programs[0]).toMatchObject({ id: plan.programId, name: "Coach · Allround fit" });
     expect(list.body.workouts.map((w) => w.id).sort()).toEqual(plan.days.map((d) => d.workoutId).sort());
     const before = list.body.workouts.find((w) => w.id === plan.days[0].workoutId)!;
-    expect(before.blocks.map((b) => b.type)).toEqual(["warmup", "skill", "strength", "finisher"]);
+    expect(before.blocks.map((b) => [b.type, b.minutes])).toEqual([["warmup", 5], ["skill", 10], ["strength", 15], ["finisher", 5]]);
+    const conditie = list.body.workouts.find((w) => w.id === plan.days[1].workoutId)!;
+    expect(conditie.blocks.map((b) => b.type)).toEqual(["warmup", "conditioning"]);
 
     // Korter: minder tijd. Wisselen: die oefening komt niet meer voor.
     const korter = await call<{ plan: CoachPlan }>("POST", `/coach/days/${plan.days[0].id}/adapt`, { shorter: true });
@@ -386,6 +423,18 @@ describe("coach", () => {
     const zonder = (await workoutsOf(call)).find((w) => w.id === plan.days[0].workoutId)!;
     expect(exercisesOf(zonder).some((e) => e.includes("pull-up") || e.includes("chin-up"))).toBe(false);
 
+    // Verschuiven: de training gaat naar zondag, de rest van de week blijft staan.
+    expect((await call("POST", `/coach/days/${plan.days[0].id}/move`, { weekday: 9 })).status).toBe(400);
+    const verschoven = await call<{ plan: CoachPlan }>("POST", `/coach/days/${plan.days[0].id}/move`, { weekday: 6 });
+    expect(verschoven.body.plan.days.map((d) => [d.id, d.weekday])).toEqual([
+      [plan.days[1].id, 2],
+      [plan.days[2].id, 4],
+      [plan.days[0].id, 6],
+    ]);
+    expect(verschoven.body.plan.profile.rhythm).toEqual(profile.rhythm);
+    // De training zelf verandert niet door te schuiven.
+    expect((await workoutsOf(call)).find((w) => w.id === plan.days[0].workoutId)!.blocks).toEqual(zonder.blocks);
+
     // Een weggegooide training komt terug zolang de dag open staat.
     expect((await call("DELETE", `/workouts/${plan.days[1].workoutId}`)).status).toBe(200);
     await call("GET", "/coach");
@@ -393,11 +442,12 @@ describe("coach", () => {
 
     const ander = await register("coachgluurder");
     expect((await ander.call("POST", `/coach/days/${plan.days[0].id}/adapt`, { shorter: true })).status).toBe(404);
+    expect((await ander.call("POST", `/coach/days/${plan.days[0].id}/move`, { weekday: 1 })).status).toBe(404);
   });
 
   it("leert van feedback en schuift door naar de volgende week", async () => {
     const { call } = await register("coachweek");
-    const plan = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
+    const plan = (await call<{ plan: CoachPlan }>("POST", "/coach", { ...profile, skill: "handstand" })).body.plan;
     const start = await stateOf(plan.id);
     const workouts = await workoutsOf(call);
     const [een, twee] = plan.days;
@@ -408,6 +458,7 @@ describe("coach", () => {
     expect(nu.days[0].sessionId).toBe(sessie);
     expect(nu.sessionsDone).toBe(1);
     expect((await call("POST", `/coach/days/${een.id}/adapt`, { shorter: true })).status).toBe(400);
+    expect((await call("POST", `/coach/days/${een.id}/move`, { weekday: 3 })).status).toBe(400);
     expect((await call("POST", `/coach/days/${een.id}/rating`, { rating: "zwaar" })).status).toBe(400);
     nu = (await call<{ plan: CoachPlan }>("POST", `/coach/days/${een.id}/rating`, { rating: "easy" })).body.plan;
     expect(nu.days[0].rating).toBe("easy");
@@ -422,7 +473,7 @@ describe("coach", () => {
     expect((await call("POST", "/coach/next", { week: 2 })).status).toBe(409);
     const volgende = await call<{ plan: CoachPlan }>("POST", "/coach/next", { week: 1 });
     expect(volgende.body.plan.week).toBe(2);
-    expect(volgende.body.plan.days).toHaveLength(3);
+    expect(volgende.body.plan.days.map((d) => [d.weekday, d.kind])).toEqual([[0, "bodyweight"], [2, "conditioning"], [4, "bodyweight"]]);
     expect(volgende.body.plan.days.every((d) => !d.sessionId)).toBe(true);
     // Twee keer tikken slaat geen week over.
     expect((await call("POST", "/coach/next", { week: 1 })).status).toBe(409);
@@ -432,36 +483,75 @@ describe("coach", () => {
     expect(ids.sort()).toEqual(volgende.body.plan.days.map((d) => d.workoutId).sort());
     expect((await call("GET", `/sessions/${sessie}`)).status).toBe(200);
 
-    // "Te licht" met alles gehaald: de Coach is omhoog gegaan.
+    // "Te licht" met alles gehaald: de Coach is omhoog gegaan, ook met de skill.
     const verder = await stateOf(plan.id);
     const omhoog = (["push", "pull", "legs", "hinge", "core"] as const).filter(
       (p) => verder.levels[p].ex > start.levels[p].ex || verder.levels[p].step > start.levels[p].step,
     );
     expect(omhoog.length).toBeGreaterThan(0);
     expect(verder.engine).toBeGreaterThan(start.engine);
+    expect(verder.skills?.handstand).toEqual({ ex: "gy-chest-to-wall-handstand", step: 2 });
   });
 
-  it("past instellingen aan, rondt af na acht weken en stopt", async () => {
+  it("past ritme en voorkeuren aan, rondt af na acht weken en stopt", async () => {
     const { call } = await register("coacheind");
     let plan = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
     const eerste = (await workoutsOf(call)).find((w) => w.id === plan.days[0].workoutId)!;
     await logDay(call, eerste, "2026-12-01");
 
-    // Meer dagen en langer: de gedane dag blijft, de rest wordt opnieuw gemaakt.
-    plan = (await call<{ plan: CoachPlan }>("PATCH", "/coach", { daysPerWeek: 4, minutes: 45, equipment: [] })).body.plan;
-    expect(plan.profile).toMatchObject({ daysPerWeek: 4, minutes: 45, equipment: [], level: "intermediate" });
-    expect(plan.days).toHaveLength(4);
+    // Meer dagen en langere blokken: de gedane dag blijft, de rest wordt opnieuw gemaakt.
+    const ritme = [
+      { weekday: 0, kind: "bodyweight" },
+      { weekday: 1, kind: "mobility" },
+      { weekday: 2, kind: "conditioning" },
+      { weekday: 4, kind: "bodyweight" },
+      { weekday: 5, kind: "bodyweight" },
+    ];
+    const langer = { ...profile.templates, strength: { warmup: 5, skill: 15, strength: 25, finisher: 0 } };
+    plan = (await call<{ plan: CoachPlan }>("PATCH", "/coach", { rhythm: ritme, templates: langer, equipment: [] })).body.plan;
+    expect(plan.profile).toMatchObject({ rhythm: ritme, equipment: [], level: "intermediate" });
+    expect(plan.days.map((d) => [d.weekday, d.kind, d.minutes])).toEqual([
+      [0, "bodyweight", 35],
+      [1, "mobility", 25],
+      [2, "conditioning", 20],
+      [4, "bodyweight", 45],
+      [5, "bodyweight", 45],
+    ]);
     expect(plan.days[0].sessionId).not.toBeNull();
-    expect(plan.days[1].minutes).toBeGreaterThan(30);
-    expect(await workoutsOf(call)).toHaveLength(4);
-    plan = (await call<{ plan: CoachPlan }>("PATCH", "/coach", { daysPerWeek: 2 })).body.plan;
-    expect(plan.days).toHaveLength(2);
+    expect(await workoutsOf(call)).toHaveLength(5);
+
+    // Minder dagen: wat je deed blijft, open dagen die niet meer in het ritme passen vervallen.
+    plan = (
+      await call<{ plan: CoachPlan }>("PATCH", "/coach", {
+        rhythm: [{ weekday: 0, kind: "bodyweight" }, { weekday: 3, kind: "mobility" }],
+      })
+    ).body.plan;
+    expect(plan.days.map((d) => [d.weekday, d.kind, !!d.sessionId])).toEqual([[0, "bodyweight", true], [3, "mobility", false]]);
     expect(await workoutsOf(call)).toHaveLength(2);
-    expect((await call("PATCH", "/coach", { minutes: 17 })).status).toBe(400);
+
+    // Voorkeuren: wat je uitsluit komt niet meer voor, en kan geen favoriet zijn.
+    const mobiliteit = (await workoutsOf(call)).find((w) => w.id === plan.days[1].workoutId)!;
+    const weg = exercisesOf(mobiliteit).slice(0, 3);
+    plan = (
+      await call<{ plan: CoachPlan }>("PATCH", "/coach", {
+        excluded: weg,
+        favorites: [weg[0], "mo-pigeon-pose"],
+        focus: ["core"],
+        skill: "handstand",
+      })
+    ).body.plan;
+    expect(plan.profile).toMatchObject({ excluded: weg, favorites: ["mo-pigeon-pose"], focus: ["core"], skill: "handstand" });
+    const nieuw = exercisesOf((await workoutsOf(call)).find((w) => w.id === plan.days[1].workoutId)!);
+    for (const ex of weg) expect(nieuw).not.toContain(ex);
+    expect(nieuw).toContain("mo-pigeon-pose");
+
+    expect((await call("PATCH", "/coach", { templates: { ...langer, strength: { strength: 17 } } })).status).toBe(400);
+    expect((await call("PATCH", "/coach", { rhythm: [{ weekday: 0, kind: "barbell" }] })).status).toBe(400);
 
     for (let week = 1; week <= 7; week++) {
       plan = (await call<{ plan: CoachPlan }>("POST", "/coach/next", { week })).body.plan;
       expect(plan).toMatchObject({ status: "active", week: week + 1 });
+      expect(plan.days).toHaveLength(2);
     }
     expect(plan.days.every((d) => d.test)).toBe(true);
     plan = (await call<{ plan: CoachPlan }>("POST", "/coach/next", { week: 8 })).body.plan;
@@ -471,18 +561,18 @@ describe("coach", () => {
 
     // Een vervolg neemt de stand over.
     const stand = await stateOf(plan.id);
-    const vervolg = (await call<{ plan: CoachPlan }>("POST", "/coach", { ...profile, level: "beginner", carry: true })).body.plan;
+    const vervolg = (await call<{ plan: CoachPlan }>("POST", "/coach", { ...plan.profile, level: "beginner", carry: true })).body.plan;
     expect(vervolg).toMatchObject({ status: "active", week: 1 });
     expect(await stateOf(vervolg.id)).toEqual(stand);
 
     // Een tweede start vervangt het lopende programma.
-    const nieuw = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
+    const tweede = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
     expect((await call<{ programs: { id: string }[] }>("GET", "/programs")).body.programs.map((p) => p.id)).toEqual([
-      nieuw.programId,
+      tweede.programId,
     ]);
 
     // Het programma weggooien bij Programma's stopt de Coach ook.
-    expect((await call("DELETE", `/programs/${nieuw.programId}`)).status).toBe(200);
+    expect((await call("DELETE", `/programs/${tweede.programId}`)).status).toBe(200);
     expect((await call("GET", "/coach")).body.plan).toBeNull();
 
     await call("POST", "/coach", profile);
@@ -490,5 +580,46 @@ describe("coach", () => {
     expect((await call("GET", "/coach")).body.plan).toBeNull();
     expect((await call<{ workouts: unknown[] }>("GET", "/programs")).body.workouts).toHaveLength(0);
     expect((await call("DELETE", "/coach")).status).toBe(404);
+  });
+
+  it("laat een plan van vóór het weekritme doorlopen", async () => {
+    const { call } = await register("coachoud");
+    let plan = (await call<{ plan: CoachPlan }>("POST", "/coach", profile)).body.plan;
+    // Zo stond een plan in de database voordat weekritme en tijdblokken bestonden.
+    const oud = { goal: "general", level: "beginner", daysPerWeek: 3, minutes: 45, equipment: ["bar"] };
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE coach_plans SET profile = ? WHERE id = ?`).bind(JSON.stringify(oud), plan.id),
+      env.DB.prepare(
+        `UPDATE coach_days SET weekday = NULL, kind = NULL, focus = CASE day_index WHEN 1 THEN 'conditioning' ELSE 'full' END,
+                meta = json_remove(meta, '$.blocks') WHERE plan_id = ?`,
+      ).bind(plan.id),
+    ]);
+
+    plan = (await call<{ plan: CoachPlan }>("GET", "/coach")).body.plan;
+    expect(plan.profile.rhythm).toEqual([
+      { weekday: 0, kind: "bodyweight" },
+      { weekday: 2, kind: "conditioning" },
+      { weekday: 4, kind: "bodyweight" },
+    ]);
+    expect(plan.profile.templates.strength).toEqual({ warmup: 5, skill: 10, strength: 20, finisher: 10 });
+    expect(plan.days.map((d) => [d.weekday, d.kind, d.blocks])).toEqual([
+      [0, "bodyweight", []],
+      [2, "conditioning", []],
+      [4, "bodyweight", []],
+    ]);
+
+    // Aanpassen, verschuiven en doorgaan werken gewoon.
+    const korter = await call<{ plan: CoachPlan }>("POST", `/coach/days/${plan.days[0].id}/adapt`, { shorter: true });
+    expect(korter.status).toBe(200);
+    expect(korter.body.plan.days[0].blocks.length).toBeGreaterThan(0);
+    expect((await call("POST", `/coach/days/${plan.days[2].id}/move`, { weekday: 5 })).status).toBe(200);
+    const instellingen = await call<{ plan: CoachPlan }>("PATCH", "/coach", { skill: "lsit" });
+    expect(instellingen.body.plan.days.map((d) => d.weekday)).toEqual([0, 2, 5]);
+    plan = (await call<{ plan: CoachPlan }>("POST", "/coach/next", { week: 1 })).body.plan;
+    expect(plan.days.map((d) => [d.weekday, d.kind, d.minutes])).toEqual([
+      [0, "bodyweight", 45],
+      [2, "conditioning", 45],
+      [4, "bodyweight", 45],
+    ]);
   });
 });

@@ -1,21 +1,54 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { COACH_WEEKS, FOCUS_LABEL, phaseLabel } from "../../../shared/coach";
 import {
-  COACH_DAYS,
+  BLOCK_MAX_MINUTES,
+  COACH_WEEKS,
+  FOCUS_LABEL,
+  KIND_LABEL,
+  PATTERN_LABEL,
+  TEMPLATE_BLOCKS,
+  WEEKDAYS,
+  coachExerciseGroups,
+  defaultProfile,
+  isStrength,
+  phaseLabel,
+} from "../../../shared/coach";
+import {
   COACH_GOALS,
+  COACH_KINDS,
   COACH_LEVELS,
-  COACH_MINUTES,
+  COACH_PATTERNS,
   COACH_RATINGS,
+  COACH_SKILLS,
+  type BlockType,
   type CoachDay,
   type CoachEquipment,
+  type CoachKind,
+  type CoachPattern,
   type CoachPlan,
   type CoachProfile,
   type CoachRating,
+  type CoachTemplates,
   type Workout,
 } from "../../../shared/types";
 import { api } from "../api";
-import { GOAL_TEXT, LEVEL_TEXT, RATING_LABEL, WEEK_LOAD, dayTitle, phaseNote, useCoach, useCoachMutation } from "../coach";
+import {
+  GOAL_TEXT,
+  KIND_BLOCK,
+  KIND_NOTE,
+  KIND_SHORT,
+  LEVEL_TEXT,
+  RATING_LABEL,
+  SKILL_TEXT,
+  TEMPLATE_TEXT,
+  WEEKDAY_SHORT,
+  WEEK_LOAD,
+  dayLabel,
+  phaseNote,
+  todayWeekday,
+  useCoach,
+  useCoachMutation,
+} from "../coach";
 import { Confirm } from "../components/Confirm";
 import { useExerciseMap } from "../components/ExercisePicker";
 import { BlockTag, ErrorNote, Icon, Loading, PageHead, Sheet } from "../components/ui";
@@ -24,13 +57,16 @@ import { itemCount } from "../workout";
 import { Menu, usePrograms } from "./Programs";
 import { Tile } from "./Progress";
 
-const DEFAULT_PROFILE: CoachProfile = {
-  goal: "general",
-  level: "beginner",
-  daysPerWeek: 3,
-  minutes: 30,
-  equipment: [],
-};
+const TEMPLATE_KEYS: (keyof CoachTemplates)[] = ["strength", "mobility", "conditioning"];
+const templateOf = (kind: CoachKind): keyof CoachTemplates => (isStrength(kind) ? "strength" : (kind as "mobility" | "conditioning"));
+const templateTotal = (profile: CoachProfile, key: keyof CoachTemplates) =>
+  TEMPLATE_BLOCKS[key].reduce((sum, type) => sum + (profile.templates[key][type] ?? 0), 0);
+
+/** Kan de Coach hier een week van maken? Zo niet: waarom niet. */
+function profileProblem(profile: CoachProfile): string | null {
+  if (!profile.rhythm.length) return "Kies minstens één trainingsdag in je week.";
+  return null;
+}
 
 export function Coach() {
   const { data: plan, isPending, error } = useCoach();
@@ -44,25 +80,27 @@ export function Coach() {
 
 function Start() {
   const navigate = useNavigate();
-  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [profile, setProfile] = useState(() => defaultProfile());
   const start = useCoachMutation(() => api.startCoach(profile));
+  const problem = profileProblem(profile);
   return (
     <div className="page page-narrow">
       <PageHead title="Coach" kicker="Programma op maat" back={() => navigate("/train")} />
       <p className="lede">
-        Vijf vragen, en de Coach maakt een programma van {COACH_WEEKS} weken. Na elke training zeg je hoe zwaar het was;
-        daar past de Coach de volgende week op aan.
+        Jij bepaalt het ritme van je week en hoe lang elk blok duurt. De Coach vult de blokken {COACH_WEEKS} weken lang
+        in en past zich aan op hoe het gaat.
       </p>
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          start.mutate(undefined);
+          if (!problem) start.mutate(undefined);
         }}
       >
         <ProfileFields profile={profile} onChange={setProfile} withLevel />
+        {problem && <p className="hint">{problem}</p>}
         <ErrorNote error={start.error} />
-        <button className="btn btn-volt btn-block coach-submit" disabled={start.isPending}>
+        <button className="btn btn-volt btn-block coach-submit" disabled={start.isPending || !!problem}>
           <Icon name="spark" size={18} /> {start.isPending ? "Programma maken…" : "Maak mijn programma"}
         </button>
       </form>
@@ -80,8 +118,25 @@ function ProfileFields({
   withLevel?: boolean;
 }) {
   const has = (e: CoachEquipment) => profile.equipment.includes(e);
-  const toggle = (e: CoachEquipment) =>
-    onChange({ ...profile, equipment: has(e) ? profile.equipment.filter((x) => x !== e) : [...profile.equipment, e] });
+  const toggle = (e: CoachEquipment) => {
+    if (!has(e)) return onChange({ ...profile, equipment: [...profile.equipment, e] });
+    onChange({
+      ...profile,
+      equipment: profile.equipment.filter((x) => x !== e),
+      // Zonder barbell worden de barbelldagen bodyweightdagen.
+      rhythm:
+        e === "barbell"
+          ? profile.rhythm.map((s) => (s.kind === "barbell" ? { ...s, kind: "bodyweight" as const } : s))
+          : profile.rhythm,
+    });
+  };
+  const skillMinutes = profile.templates.strength.skill ?? 0;
+  const toggleFocus = (p: CoachPattern) =>
+    onChange({
+      ...profile,
+      focus: profile.focus.includes(p) ? profile.focus.filter((x) => x !== p) : [...profile.focus, p].slice(0, 2),
+    });
+
   return (
     <>
       <fieldset className="coach-q">
@@ -117,40 +172,6 @@ function ProfileFields({
       )}
 
       <fieldset className="coach-q">
-        <legend>Hoe vaak per week?</legend>
-        <div className="coach-steps">
-          {COACH_DAYS.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={profile.daysPerWeek === d}
-              onClick={() => onChange({ ...profile, daysPerWeek: d })}
-            >
-              <strong>{d}</strong>
-              <small>dagen</small>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="coach-q">
-        <legend>Hoe lang per training?</legend>
-        <div className="coach-steps">
-          {COACH_MINUTES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={profile.minutes === m}
-              onClick={() => onChange({ ...profile, minutes: m })}
-            >
-              <strong>{m}</strong>
-              <small>min</small>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="coach-q">
         <legend>Wat heb je bij de hand?</legend>
         <label className="switch">
           <input type="checkbox" checked={has("bar")} onChange={() => toggle("bar")} />
@@ -166,8 +187,49 @@ function ProfileFields({
             <small>Voor squat, deadlift, bench en press</small>
           </span>
         </label>
-        <p className="hint">Niets aangevinkt? Dan traint de Coach je alleen met je lichaamsgewicht.</p>
       </fieldset>
+
+      <RhythmField profile={profile} onChange={onChange} />
+      <TemplatesField profile={profile} onChange={onChange} />
+
+      <fieldset className="coach-q">
+        <legend>Welke skill?</legend>
+        <div className="coach-options">
+          {COACH_SKILLS.map((k) => (
+            <Option
+              key={k}
+              name="skill"
+              checked={profile.skill === k}
+              onChange={() => onChange({ ...profile, skill: k })}
+              {...SKILL_TEXT[k]}
+            />
+          ))}
+        </div>
+        {skillMinutes === 0 && (
+          <p className="hint">Je krachttraining heeft nu geen skillblok. Geef het hierboven minuten om te oefenen.</p>
+        )}
+      </fieldset>
+
+      <fieldset className="coach-q">
+        <legend>Extra aandacht</legend>
+        <p className="hint">Kies er hooguit twee. Die krijgen een extra set en gaan voor als de tijd krap is.</p>
+        <div className="chips">
+          {COACH_PATTERNS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              className="chip"
+              aria-pressed={profile.focus.includes(p)}
+              disabled={!profile.focus.includes(p) && profile.focus.length >= 2}
+              onClick={() => toggleFocus(p)}
+            >
+              {PATTERN_LABEL[p]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <ExercisePrefs profile={profile} onChange={onChange} />
     </>
   );
 }
@@ -193,6 +255,277 @@ function Option({
         <small>{note}</small>
       </span>
     </label>
+  );
+}
+
+/* --- Weekritme ------------------------------------------------------------ */
+
+interface StripCell {
+  kind: CoachKind;
+  done?: boolean;
+}
+
+/**
+ * De week als zeven kolommen, maandag tot zondag. Elke sessie is een staande
+ * tegel in de kleur van zijn blok; een lege kolom is een rustdag.
+ */
+function WeekStrip({
+  cells,
+  selected,
+  onSelect,
+  today,
+  label,
+}: {
+  cells: StripCell[][];
+  selected?: number;
+  onSelect?: (weekday: number) => void;
+  today?: number;
+  label: string;
+}) {
+  return (
+    <ol className="week-strip" aria-label={label}>
+      {WEEKDAYS.map((name, weekday) => {
+        const list = cells[weekday] ?? [];
+        const text = list.length ? list.map((c) => KIND_LABEL[c.kind] + (c.done ? ", gedaan" : "")).join(" en ") : "rust";
+        const inner = (
+          <>
+            <span className="week-strip-day" aria-hidden="true">
+              {WEEKDAY_SHORT[weekday]}
+            </span>
+            <span className="sr-only">
+              {name}: {text}
+            </span>
+            <span className="week-tiles" aria-hidden="true">
+              {list.length ? (
+                list.map((c, i) => (
+                  <span key={i} className="week-tile" data-block={KIND_BLOCK[c.kind]} data-done={c.done ? "" : undefined}>
+                    <span>{KIND_SHORT[c.kind]}</span>
+                  </span>
+                ))
+              ) : (
+                <span className="week-tile" data-rest="">
+                  <span>Rust</span>
+                </span>
+              )}
+            </span>
+          </>
+        );
+        return (
+          <li key={weekday} data-today={today === weekday ? "" : undefined}>
+            {onSelect ? (
+              <button type="button" aria-pressed={selected === weekday} onClick={() => onSelect(weekday)}>
+                {inner}
+              </button>
+            ) : (
+              <div>{inner}</div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function RhythmField({ profile, onChange }: { profile: CoachProfile; onChange: (p: CoachProfile) => void }) {
+  const [selected, setSelected] = useState(() => profile.rhythm[0]?.weekday ?? 0);
+  const cells: StripCell[][] = WEEKDAYS.map((_, weekday) => profile.rhythm.filter((s) => s.weekday === weekday));
+  const current = profile.rhythm.find((s) => s.weekday === selected)?.kind ?? null;
+
+  const setKind = (kind: CoachKind | null) => {
+    const rest = profile.rhythm.filter((s) => s.weekday !== selected);
+    onChange({
+      ...profile,
+      rhythm: kind ? [...rest, { weekday: selected, kind }].sort((a, b) => a.weekday - b.weekday) : rest,
+      // Een barbelldag kan niet zonder barbell.
+      equipment:
+        kind === "barbell" && !profile.equipment.includes("barbell") ? [...profile.equipment, "barbell"] : profile.equipment,
+    });
+  };
+
+  const strength = profile.rhythm.filter((s) => isStrength(s.kind)).length;
+  const mobility = profile.rhythm.filter((s) => s.kind === "mobility").length;
+  const conditioning = profile.rhythm.filter((s) => s.kind === "conditioning").length;
+  const parts = [strength && `${strength}× kracht`, mobility && `${mobility}× mobiliteit`, conditioning && `${conditioning}× conditie`];
+
+  return (
+    <fieldset className="coach-q">
+      <legend>Jouw week</legend>
+      <p className="hint">Tik een dag aan en kies wat je dan doet. Schuiven kan later altijd nog, per week.</p>
+      <WeekStrip cells={cells} selected={selected} onSelect={setSelected} label="Je weekritme" />
+      <div className="rhythm-pick">
+        <strong>{WEEKDAYS[selected]}</strong>
+        <div className="chips" role="group" aria-label={`Wat doe je op ${WEEKDAYS[selected].toLowerCase()}?`}>
+          <button type="button" className="chip" aria-pressed={current === null} onClick={() => setKind(null)}>
+            Rust
+          </button>
+          {COACH_KINDS.map((k) => (
+            <button key={k} type="button" className="chip" aria-pressed={current === k} onClick={() => setKind(k)}>
+              {KIND_SHORT[k]}
+            </button>
+          ))}
+        </div>
+        <small className="muted">{current ? KIND_NOTE[current] : "Een rustdag. Herstel hoort bij de training."}</small>
+      </div>
+      <p className="rhythm-sum">
+        <strong>{plural(profile.rhythm.length, "training", "trainingen")} per week</strong>
+        {profile.rhythm.length > 0 && <span className="muted"> · {parts.filter(Boolean).join(", ")}</span>}
+      </p>
+    </fieldset>
+  );
+}
+
+/* --- Tijdblokken ---------------------------------------------------------- */
+
+function TemplatesField({ profile, onChange }: { profile: CoachProfile; onChange: (p: CoachProfile) => void }) {
+  const used = TEMPLATE_KEYS.filter((key) => profile.rhythm.some((s) => templateOf(s.kind) === key));
+  if (!used.length) return null;
+
+  const setMinutes = (key: keyof CoachTemplates, type: BlockType, minutes: number) =>
+    onChange({
+      ...profile,
+      templates: { ...profile.templates, [key]: { ...profile.templates[key], [type]: minutes } },
+    });
+
+  return (
+    <fieldset className="coach-q">
+      <legend>Hoe ziet een sessie eruit?</legend>
+      <p className="hint">Elk blok krijgt zijn eigen tijd, in stappen van vijf minuten. Op nul doet een blok niet mee.</p>
+      {used.map((key) => {
+        const total = templateTotal(profile, key);
+        return (
+          <section key={key} className="template">
+            <header>
+              <span>
+                <strong>{TEMPLATE_TEXT[key].label}</strong>
+                <small>{TEMPLATE_TEXT[key].note}</small>
+              </span>
+              <span className="template-total">
+                <strong>{total}</strong> min
+              </span>
+            </header>
+            <ul className="block-bars block-bars-tall" aria-hidden="true">
+              {TEMPLATE_BLOCKS[key]
+                .filter((type) => (profile.templates[key][type] ?? 0) > 0)
+                .map((type) => (
+                  <li key={type} data-block={type} style={{ flexGrow: profile.templates[key][type] ?? 0 }} />
+                ))}
+            </ul>
+            {TEMPLATE_BLOCKS[key].map((type) => {
+              const minutes = profile.templates[key][type] ?? 0;
+              return (
+                <div key={type} className="template-row" data-block={type}>
+                  <BlockTag type={type} />
+                  <Stepper
+                    label={`${BLOCK_LABEL[type]} in ${TEMPLATE_TEXT[key].label.toLowerCase()}`}
+                    value={minutes}
+                    max={BLOCK_MAX_MINUTES[type]}
+                    // Een sessie duurt minstens tien minuten.
+                    min={total - minutes >= 10 ? 0 : 10 - (total - minutes)}
+                    onChange={(m) => setMinutes(key, type, m)}
+                  />
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function Stepper({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="stepper" role="group" aria-label={label}>
+      <button type="button" aria-label="Vijf minuten minder" disabled={value - 5 < min} onClick={() => onChange(value - 5)}>
+        −
+      </button>
+      <output aria-live="polite">{value ? `${value} min` : "uit"}</output>
+      <button type="button" aria-label="Vijf minuten meer" disabled={value + 5 > max} onClick={() => onChange(value + 5)}>
+        +
+      </button>
+    </div>
+  );
+}
+
+/* --- Favorieten en uitsluitingen ------------------------------------------ */
+
+function ExercisePrefs({ profile, onChange }: { profile: CoachProfile; onChange: (p: CoachProfile) => void }) {
+  const exercises = useExerciseMap();
+  const groups = coachExerciseGroups().filter((g) => g.label !== "Barbell" || profile.equipment.includes("barbell"));
+  const fav = new Set(profile.favorites);
+  const out = new Set(profile.excluded);
+
+  const set = (id: string, to: "favorite" | "excluded") => {
+    const favorites = profile.favorites.filter((x) => x !== id);
+    const excluded = profile.excluded.filter((x) => x !== id);
+    if (to === "favorite" && !fav.has(id)) favorites.push(id);
+    if (to === "excluded" && !out.has(id)) excluded.push(id);
+    onChange({ ...profile, favorites, excluded });
+  };
+
+  return (
+    <fieldset className="coach-q">
+      <legend>Jouw oefeningen</legend>
+      <p className="hint">
+        Een hartje: die wil je vaker zien. Een streep erdoor: die slaat de Coach over, bijvoorbeeld bij een blessure.
+      </p>
+      <div className="prefs">
+        {groups.map((g) => {
+          const marked = g.ids.filter((id) => fav.has(id) || out.has(id)).length;
+          return (
+            <details key={g.label}>
+              <summary>
+                <span>{g.label}</span>
+                <span className="muted">{marked ? `${marked} gekozen` : `${g.ids.length}`}</span>
+                <Icon name="down" size={18} />
+              </summary>
+              <ul>
+                {g.ids.map((id) => {
+                  const name = exercises.get(id)?.name ?? "…";
+                  return (
+                    <li key={id} data-state={fav.has(id) ? "favorite" : out.has(id) ? "excluded" : undefined}>
+                      <span>{name}</span>
+                      <button
+                        type="button"
+                        className="icon-btn pref-fav"
+                        aria-label={`${name} is een favoriet`}
+                        aria-pressed={fav.has(id)}
+                        onClick={() => set(id, "favorite")}
+                      >
+                        <Icon name="heart" size={18} filled={fav.has(id)} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn pref-out"
+                        aria-label={`${name} niet doen`}
+                        aria-pressed={out.has(id)}
+                        onClick={() => set(id, "excluded")}
+                      >
+                        <Icon name="ban" size={18} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }
 
@@ -257,6 +590,16 @@ function Week({ plan }: { plan: CoachPlan }) {
         </div>
       </section>
 
+      <section className="coach-weekbox" aria-label="Deze week">
+        <WeekStrip
+          cells={WEEKDAYS.map((_, weekday) =>
+            plan.days.filter((d) => d.weekday === weekday).map((d) => ({ kind: d.kind, done: d.sessionId !== null })),
+          )}
+          today={todayWeekday()}
+          label="Je trainingen deze week"
+        />
+      </section>
+
       <div className="coach-days">
         {plan.days.map((day) => (
           <DayCard
@@ -319,18 +662,27 @@ function Week({ plan }: { plan: CoachPlan }) {
 
 function DayCard({ day, plan, workout }: { day: CoachDay; plan: CoachPlan; workout?: Workout }) {
   const exercises = useExerciseMap();
+  const [moving, setMoving] = useState(false);
   const adapt = useCoachMutation((input: Parameters<typeof api.adaptCoachDay>[1]) => api.adaptCoachDay(day.id, input));
   const rate = useCoachMutation((rating: CoachRating) => api.rateCoachDay(day.id, rating));
   const done = day.sessionId !== null;
   const blocks = workout?.blocks.filter((b) => b.items.length) ?? [];
   const adapted = day.options.shorter || day.options.noEquipment || day.options.avoid.length > 0;
+  const today = day.weekday === todayWeekday();
+  // Plannen van vóór de tijdblokken kennen geen minuten per blok; dan telt het aantal oefeningen.
+  const bars = day.blocks.length
+    ? day.blocks.map((b) => ({ type: b.type, grow: b.minutes, minutes: b.minutes as number | null }))
+    : blocks.map((b) => ({ type: b.type, grow: b.items.length, minutes: null }));
 
   return (
-    <article className="coach-day" data-done={done ? "" : undefined}>
+    <article className="coach-day" data-done={done ? "" : undefined} data-today={today && !done ? "" : undefined}>
       <header className="coach-day-head">
         <div>
-          <span className="kicker">{dayTitle(day)}</span>
-          <h3>{FOCUS_LABEL[day.focus]}</h3>
+          <span className="kicker">
+            {dayLabel(day)}
+            {day.focus === "upper" || day.focus === "lower" ? ` · ${FOCUS_LABEL[day.focus]}` : ""}
+          </span>
+          <h3>{KIND_LABEL[day.kind]}</h3>
         </div>
         {done ? (
           <span className="coach-status" data-done="">
@@ -338,7 +690,7 @@ function DayCard({ day, plan, workout }: { day: CoachDay; plan: CoachPlan; worko
           </span>
         ) : (
           <span className="coach-status">
-            <Icon name="clock" size={16} /> ± {day.minutes} min
+            <Icon name="clock" size={16} /> {day.minutes} min
           </span>
         )}
       </header>
@@ -355,13 +707,21 @@ function DayCard({ day, plan, workout }: { day: CoachDay; plan: CoachPlan; worko
       ) : (
         <>
           {day.test && <p className="coach-test">Testdag: één set per oefening, zoveel als je kunt.</p>}
-          <ul className="block-bars" aria-label="Blokken">
-            {blocks.map((b) => (
-              <li key={b.id} data-block={b.type} style={{ flexGrow: b.items.length }}>
-                <span>{BLOCK_LABEL[b.type]}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="coach-blocks">
+            <ul className="block-bars block-bars-tall" aria-hidden="true">
+              {bars.map((b) => (
+                <li key={b.type} data-block={b.type} style={{ flexGrow: b.grow }} />
+              ))}
+            </ul>
+            <ul className="block-legend" aria-label="Blokken">
+              {bars.map((b) => (
+                <li key={b.type} data-block={b.type}>
+                  <BlockTag type={b.type} />
+                  {b.minutes !== null && <span>{b.minutes} min</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
 
           <details className="coach-items">
             <summary>
@@ -371,6 +731,7 @@ function DayCard({ day, plan, workout }: { day: CoachDay; plan: CoachPlan; worko
             {blocks.map((b) => (
               <section key={b.id} data-block={b.type}>
                 <BlockTag type={b.type} />
+                {b.note && <p className="muted coach-block-note">{b.note}</p>}
                 <ul>
                   {b.items.map((item) => {
                     const exercise = exercises.get(item.exerciseId);
@@ -401,6 +762,9 @@ function DayCard({ day, plan, workout }: { day: CoachDay; plan: CoachPlan; worko
           </details>
 
           <div className="chips" role="group" aria-label="Training aanpassen">
+            <button className="chip" onClick={() => setMoving(true)}>
+              <Icon name="calendar" size={14} /> Verplaats
+            </button>
             <button
               className="chip"
               aria-pressed={day.options.shorter}
@@ -429,7 +793,7 @@ function DayCard({ day, plan, workout }: { day: CoachDay; plan: CoachPlan; worko
 
           <div className="coach-day-actions">
             <Link
-              className="btn btn-volt"
+              className={today ? "btn btn-volt" : "btn btn-primary"}
               to={`/train?start=${day.workoutId}`}
               aria-disabled={adapt.isPending || !workout}
               onClick={(e) => {
@@ -442,9 +806,51 @@ function DayCard({ day, plan, workout }: { day: CoachDay; plan: CoachPlan; worko
               <Icon name="edit" size={16} /> Bewerk
             </Link>
           </div>
+          {moving && <MoveSheet day={day} plan={plan} onClose={() => setMoving(false)} />}
         </>
       )}
     </article>
+  );
+}
+
+/** Schuif een training naar een andere dag van deze week. Je vaste ritme blijft zoals het is. */
+function MoveSheet({ day, plan, onClose }: { day: CoachDay; plan: CoachPlan; onClose: () => void }) {
+  const move = useCoachMutation((weekday: number) => api.moveCoachDay(day.id, weekday));
+  const today = todayWeekday();
+  return (
+    <Sheet title={`${KIND_LABEL[day.kind]} verplaatsen`} onClose={onClose}>
+      <div className="form">
+        <p className="muted">Alleen voor deze week. Je vaste ritme pas je aan bij Instellingen.</p>
+        <ul className="move-list">
+          {WEEKDAYS.map((name, weekday) => {
+            const others = plan.days.filter((d) => d.id !== day.id && d.weekday === weekday);
+            const here = weekday === day.weekday;
+            return (
+              <li key={weekday}>
+                <button
+                  aria-current={here ? "true" : undefined}
+                  disabled={here || move.isPending}
+                  onClick={() => move.mutate(weekday, { onSuccess: onClose })}
+                >
+                  <span>
+                    <strong>{name}</strong>
+                    {weekday === today && <em>vandaag</em>}
+                  </span>
+                  <small>
+                    {here
+                      ? "Staat hier nu"
+                      : others.length
+                        ? `Ook: ${others.map((d) => KIND_SHORT[d.kind]).join(", ")}`
+                        : "Vrij"}
+                  </small>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <ErrorNote error={move.error} />
+      </div>
+    </Sheet>
   );
 }
 
@@ -470,14 +876,12 @@ export function RatingButtons({
 
 function EditSettings({ plan, onClose }: { plan: CoachPlan; onClose: () => void }) {
   const [profile, setProfile] = useState(plan.profile);
-  const save = useCoachMutation(() =>
-    api.updateCoach({
-      goal: profile.goal,
-      daysPerWeek: profile.daysPerWeek,
-      minutes: profile.minutes,
-      equipment: profile.equipment,
-    }),
-  );
+  const save = useCoachMutation(() => {
+    // Het niveau hoort bij de start; daarna leert de Coach het zelf.
+    const { level: _level, ...rest } = profile;
+    return api.updateCoach(rest);
+  });
+  const problem = profileProblem(profile);
   return (
     <Sheet
       title="Instellingen"
@@ -485,7 +889,7 @@ function EditSettings({ plan, onClose }: { plan: CoachPlan; onClose: () => void 
       footer={
         <button
           className="btn btn-primary btn-block"
-          disabled={save.isPending}
+          disabled={save.isPending || !!problem}
           onClick={() => save.mutate(undefined, { onSuccess: onClose })}
         >
           Opslaan
@@ -495,6 +899,7 @@ function EditSettings({ plan, onClose }: { plan: CoachPlan; onClose: () => void 
       <div className="form">
         <p className="muted">De trainingen die je deze week nog niet hebt gedaan, maakt de Coach opnieuw.</p>
         <ProfileFields profile={profile} onChange={setProfile} />
+        {problem && <p className="hint">{problem}</p>}
         <ErrorNote error={save.error} />
       </div>
     </Sheet>

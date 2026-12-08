@@ -114,6 +114,19 @@ function Editor({ initial, isNew }: { initial: Workout; isNew: boolean }) {
               onChange={(e) => updateBlock(block.id, (b) => ({ ...b, note: e.target.value }))}
             />
             <div className="block-tools">
+              <label className="block-minutes">
+                <input
+                  inputMode="numeric"
+                  placeholder="–"
+                  aria-label={`Minuten voor ${BLOCK_LABEL[block.type]}`}
+                  value={block.minutes ?? ""}
+                  onChange={(e) => {
+                    const n = Number.parseInt(e.target.value, 10);
+                    updateBlock(block.id, (b) => ({ ...b, minutes: Number.isFinite(n) && n > 0 ? Math.min(n, 180) : null }));
+                  }}
+                />
+                min
+              </label>
               <button
                 className="icon-btn"
                 aria-label="Blok omhoog"
